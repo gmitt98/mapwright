@@ -21,7 +21,8 @@ export function toOwm(map: WMap, fromIdx: number, toIdx: number): OwmExport {
   const used = new Set<string>();
   let renamed = 0;
   map.points.forEach((p, i) => {
-    const base = clean(p.label) || `Component ${i + 1}`;
+    // OWM cannot evolve a component whose name contains a decimal number ("Web 2.0").
+    const base = clean(p.label).replace(/(\d)\.(?=\d)/g, '$1_') || `Component ${i + 1}`;
     let name = base;
     for (let n = 2; used.has(name); n++) name = `${base} (${n})`;
     if (name !== p.label) renamed++;
