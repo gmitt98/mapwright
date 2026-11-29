@@ -34,6 +34,44 @@ and they do not sync between browsers or devices. Use Export JSON for a backup.
 | Group | Select points, then **Group** |
 | Delete | Select, then Delete or Backspace |
 
+## OnlineWardleyMaps (OWM) text
+
+Mapwright reads and writes the text format used by https://onlinewardleymaps.com and its
+VS Code extension. This is also the easiest way to have an AI assistant draw a map: ask it
+for OWM text and paste the result into **Import OWM**.
+
+```
+title Tea Shop
+component Customer [0.95, 0.60]
+component Cup of Tea [0.80, 0.45]
+component Kettle [0.45, 0.35]
+Customer->Cup of Tea
+Cup of Tea->Kettle
+evolve Kettle 0.62
+note Kettles are becoming a product [0.30, 0.40]
+```
+
+Coordinates are `[visibility, evolution]`, each from 0 to 1, with visibility 1 at the top.
+
+**Import** makes a new map from the text. `component` lines become the original map and
+`evolve` lines become Step 1. Anchors, markets, ecosystems and submaps come in as ordinary
+points. Lines Mapwright has no equivalent for (pipelines, annotations, accelerators and
+so on) are skipped and listed after the import.
+
+**More than one evolution.** OWM text holds one evolution per component, so a map with
+several steps is a chain of texts. Import the first as a new map, then import each later
+text with **Next step of** selected: components are matched by name, any that sit somewhere
+new become a step, and its `evolve` lines become the step after that.
+
+**Export** writes one transition at a time: pick the step the components sit at and the
+step they evolve to. Choosing the original and the last step gives the whole journey in
+one map. What OWM cannot hold:
+
+- Up-and-down movement in a step (OWM evolves sideways only).
+- Groups. They are written as `// mapwright-group` comment lines, which Mapwright reads
+  back on import.
+- Multi-line notes, which are joined onto one line.
+
 ## Develop
 
 ```bash

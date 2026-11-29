@@ -98,6 +98,13 @@ export function selectMap(id: string): void {
   notify();
 }
 
+/** Adds a ready-made map (for example an import) and opens it at the given step. */
+export function addMap(map: WMap, step = 0): void {
+  state.maps.push(map);
+  selectMap(map.id);
+  setUi({ step });
+}
+
 export function createMap(): void {
   const map = newMap('Untitled map');
   state.maps.push(map);

@@ -229,6 +229,55 @@ li .close {
 #canvas[data-mode='note'] #svg-main {
   cursor: text;
 }
+.dialog {
+  width: min(680px, 92vw);
+  padding: 18px;
+  border: 1px solid #999;
+  border-radius: 4px;
+}
+.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.3);
+}
+.dialog form,
+.dialog .col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dialog .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.dialog textarea {
+  width: 100%;
+  height: 300px;
+  padding: 8px;
+  font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace;
+  border: 1px solid #bbb;
+  border-radius: 3px;
+  resize: vertical;
+}
+.dialog select {
+  font: inherit;
+  padding: 4px 6px;
+}
+.dialog ul {
+  padding-left: 18px;
+  list-style: disc;
+  font-size: 13px;
+  color: #555;
+}
+.dialog ul li {
+  display: list-item;
+}
+.dialog .skipped {
+  max-height: 110px;
+  overflow-y: auto;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
 .inline-edit {
   position: fixed;
   z-index: 10;

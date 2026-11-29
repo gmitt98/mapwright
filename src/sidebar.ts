@@ -1,4 +1,5 @@
 import { download, h } from './dom';
+import { openOwmExport, openOwmImport } from './owmDialog';
 import { createMap, deleteMap, exportJson, importJson, selectMap, state } from './store';
 
 function importFile(file: File): void {
@@ -43,6 +44,8 @@ export function renderSidebar(el: HTMLElement): void {
     h('ul', {}, ...items),
     h('button', { textContent: '+ New map', onclick: createMap }),
     h('span', { className: 'gap' }),
+    h('button', { textContent: 'Export OWM', onclick: openOwmExport }),
+    h('button', { textContent: 'Import OWM', onclick: openOwmImport }),
     h('button', {
       textContent: 'Export JSON',
       onclick: () => download(new Blob([exportJson()], { type: 'application/json' }), 'mapwright-maps.json'),

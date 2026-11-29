@@ -1,0 +1,206 @@
+// OnlineWardleyMaps text format. OWM coordinates are [visibility, maturity] with
+// visibility 1 at the top; Mapwright stores y with 0 at the top.
+import { GROUP_COLORS, newMap, notesAt, positionAt, stepIdAt, uid, type Pos, type WMap } from './model';
+
+const EPS = 0.005;
+const GROUP_TAG = '// mapwright-group';
+const num = (n: number): string => n.toFixed(2);
+const coords = (p: Pos): string => `[${num(1 - p.y)}, ${num(p.x)}]`;
+const clean = (s: string): string =>
+  s.replace(/\[/g, '(').replace(/\]/g, ')').replace(/->|\+>|\+</g, '-').replace(/[|;\n]/g, ' ').trim();
+
+export interface OwmExport {
+  text: string;
+  warnings: string[];
+}
+
+/** Components sit where they are at `fromIdx`; points that moved by `toIdx` get an `evolve` line. */
+export function toOwm(map: WMap, fromIdx: number, toIdx: number): OwmExport {
+  const warnings: string[] = [];
+  const names = new Map<string, string>();
+  const used = new Set<string>();
+  let renamed = 0;
+  map.points.forEach((p, i) => {
+    const base = clean(p.label) || `Component ${i + 1}`;
+    let name = base;
+    for (let n = 2; used.has(name); n++) name = `${base} (${n})`;
+    if (name !== p.label) renamed++;
+    used.add(name);
+    names.set(p.id, name);
+  });
+
+  const lines = [`title ${clean(map.name) || 'Untitled map'}`, 'style wardley', ''];
+  const evolves: string[] = [];
+  let vertical = 0;
+  for (const p of map.points) {
+    const from = positionAt(map, p, fromIdx);
+    const to = positionAt(map, p, toIdx);
+    lines.push(`component ${names.get(p.id)} ${coords(from)}`);
+    if (Math.abs(to.x - from.x) > EPS) evolves.push(`evolve ${names.get(p.id)} ${num(to.x)}`);
+    if (Math.abs(to.y - from.y) > EPS) vertical++;
+  }
+  lines.push('');
+  for (const l of map.links) {
+    const a = names.get(l.from);
+    const b = names.get(l.to);
+    if (a && b) lines.push(`${a}->${b}`);
+  }
+  if (evolves.length) lines.push('', ...evolves);
+  const notes = notesAt(map, toIdx);
+  if (notes.length) lines.push('', ...notes.map((n) => `note ${clean(n.text.replace(/\n/g, ' / '))} ${coords(n)}`));
+  if (map.groups.length) {
+    lines.push('');
+    for (const g of map.groups) {
+      const members = g.pointIds.map((id) => names.get(id)).filter(Boolean);
+      lines.push([`${GROUP_TAG} ${g.color}`, clean(g.label), ...members].join(' | '));
+    }
+    warnings.push('Groups are not drawn by OWM. They are kept as comments so Mapwright can read them back.');
+  }
+  if (vertical) warnings.push(`${vertical} point(s) also move up or down. OWM only shows sideways evolution.`);
+  if (renamed) warnings.push(`${renamed} label(s) were adjusted to be unique and valid in OWM.`);
+  return { text: lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n', warnings };
+}
+
+export interface OwmParsed {
+  title: string;
+  components: Array<{ name: string } & Pos>;
+  links: Array<[string, string]>;
+  evolves: Array<{ name: string; x: number }>;
+  notes: Array<{ text: string } & Pos>;
+  groups: Array<{ color: string; label: string; names: string[] }>;
+  skipped: string[];
+}
+
+const N = String.raw`(\d*\.?\d+)`;
+const PAIR = String.raw`\[\s*${N}\s*,\s*${N}\s*\]`;
+const COMPONENT = new RegExp(String.raw`^(?:component|anchor|market|ecosystem|submap)\s+(.+?)\s*${PAIR}`);
+const NOTE = new RegExp(String.raw`^note\s+\+?(.+?)\s*${PAIR}`);
+const EVOLVE = new RegExp(String.raw`^evolve\s+(.+?)\s+${N}\s*(?:$|label\b|inertia\b|\()`);
+const LINK = /^(.+?)\s*(?:\+'[^']*'<?>|\+<>|\+<|\+>|->)\s*(.+?)\s*(?:;.*)?$/;
+const SILENT = /^(style|size|title)\b/;
+const at = (vis: string, mat: string): Pos => ({ x: Number(mat), y: 1 - Number(vis) });
+const inRange = (p: Pos): boolean => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
+
+export function parseOwm(text: string): OwmParsed {
+  const out: OwmParsed = { title: '', components: [], links: [], evolves: [], notes: [], groups: [], skipped: [] };
+  const rawLinks: Array<[string, string, string]> = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    let m: RegExpMatchArray | null;
+    if (line.startsWith(GROUP_TAG)) {
+      const [color, label, ...names] = line.slice(GROUP_TAG.length).split('|').map((s) => s.trim());
+      if (names.length) out.groups.push({ color: /^#[0-9a-f]{6}$/i.test(color) ? color : GROUP_COLORS[0], label, names });
+    } else if (line.startsWith('//')) {
+      continue;
+    } else if ((m = line.match(/^title\s+(.+)$/))) {
+      out.title = m[1].trim();
+    } else if ((m = line.match(COMPONENT)) && inRange(at(m[2], m[3]))) {
+      out.components.push({ name: m[1].trim(), ...at(m[2], m[3]) });
+    } else if ((m = line.match(NOTE)) && inRange(at(m[2], m[3]))) {
+      out.notes.push({ text: m[1].trim(), ...at(m[2], m[3]) });
+    } else if ((m = line.match(EVOLVE)) && Number(m[2]) <= 1) {
+      out.evolves.push({ name: m[1].split('->')[0].trim(), x: Number(m[2]) });
+    } else if (!/^[a-z-]+\s.*\[/.test(line) && (m = line.match(LINK))) {
+      rawLinks.push([m[1].trim(), m[2].trim(), line]);
+    } else if (!SILENT.test(line)) {
+      out.skipped.push(line);
+    }
+  }
+  const known = new Set(out.components.map((c) => c.name));
+  for (const [a, b, line] of rawLinks) {
+    if (known.has(a) && known.has(b)) out.links.push([a, b]);
+    else out.skipped.push(line);
+  }
+  const lost = out.evolves.filter((e) => !known.has(e.name));
+  out.evolves = out.evolves.filter((e) => known.has(e.name));
+  out.skipped.push(...lost.map((e) => `evolve ${e.name} ${e.x}`));
+  return out;
+}
+
+export interface OwmResult {
+  summary: string[];
+  skipped: string[];
+}
+
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * Adds parsed OWM content to a map. Component positions are one state of the map and
+ * `evolve` lines are the state after it, so each can become an evolution step.
+ * On an empty map the component positions become the original.
+ */
+export function applyOwm(map: WMap, parsed: OwmParsed): OwmResult {
+  const fresh = map.points.length === 0;
+  const last = map.steps.length;
+  const ids = new Map<string, string>();
+  for (const p of map.points) if (!ids.has(p.label.trim())) ids.set(p.label.trim(), p.id);
+  const current = new Map<string, Pos>();
+  for (const p of map.points) current.set(p.id, positionAt(map, p, last));
+
+  const moves: Record<string, Pos> = {};
+  let added = 0;
+  for (const c of parsed.components) {
+    const pos = { x: c.x, y: c.y };
+    const id = ids.get(c.name);
+    const now = id ? current.get(id) : undefined;
+    if (!id || !now) {
+      const point = { id: uid(), label: c.name, ...pos };
+      map.points.push(point);
+      ids.set(c.name, point.id);
+      current.set(point.id, pos);
+      added++;
+    } else if (Math.abs(now.x - pos.x) > EPS || Math.abs(now.y - pos.y) > EPS) {
+      moves[id] = pos;
+      current.set(id, pos);
+    }
+  }
+  let steps = 0;
+  const addStep = (stepMoves: Record<string, Pos>) => {
+    if (Object.keys(stepMoves).length === 0) return;
+    map.steps.push({ id: uid(), moves: stepMoves });
+    steps++;
+  };
+  addStep(moves);
+  const evolved: Record<string, Pos> = {};
+  for (const e of parsed.evolves) {
+    const id = ids.get(e.name);
+    const now = id ? current.get(id) : undefined;
+    if (id && now && Math.abs(now.x - e.x) > EPS) evolved[id] = { x: e.x, y: now.y };
+  }
+  addStep(evolved);
+
+  let links = 0;
+  for (const [a, b] of parsed.links) {
+    const from = ids.get(a);
+    const to = ids.get(b);
+    if (!from || !to || from === to) continue;
+    if (map.links.some((l) => (l.from === from && l.to === to) || (l.from === to && l.to === from))) continue;
+    map.links.push({ id: uid(), from, to });
+    links++;
+  }
+  const stepId = stepIdAt(map, map.steps.length);
+  for (const n of parsed.notes) map.notes.push({ id: uid(), text: n.text, x: n.x, y: n.y, stepId });
+  let groups = 0;
+  for (const g of parsed.groups) {
+    const pointIds = g.names.map((name) => ids.get(name)).filter((id): id is string => !!id);
+    if (pointIds.length === 0 || map.groups.some((existing) => existing.label === g.label)) continue;
+    map.groups.push({ id: uid(), label: g.label, color: g.color, pointIds });
+    groups++;
+  }
+
+  const summary = [
+    plural(added, fresh ? 'component' : 'new component'),
+    plural(links, 'link'),
+    plural(parsed.notes.length, 'note'),
+    plural(groups, 'group'),
+    plural(steps, 'evolution step'),
+  ].filter((item) => !item.startsWith('0 '));
+  if (!fresh && steps === 0 && added === 0) summary.push('No positions differ from the last step.');
+  return { summary, skipped: parsed.skipped };
+}
+
+export function owmToNewMap(parsed: OwmParsed): { map: WMap; result: OwmResult } {
+  const map = newMap(parsed.title || 'Imported map');
+  return { map, result: applyOwm(map, parsed) };
+}
