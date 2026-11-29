@@ -1,6 +1,7 @@
 import {
   clamp01, convexHull, goneAt, isNewAt, notesAt, pointsAt, positionAt, type Point, type Pos, type WMap,
 } from './model';
+import { placeLabels, textWidth, type LabelItem, type LabelPlace } from './labels';
 import type { Selection } from './store';
 
 // All styling is done with SVG attributes (no CSS classes) so a map serialises
@@ -158,10 +159,21 @@ function evolveArrow(from: Pos, to: Pos): SVGGElement {
   return g;
 }
 
-/** Where a point's label sits relative to the point. Anchors default to centred above. */
-export function labelOffset(p: Point): Pos {
+// Label positions from the most recent on-screen drawing, for editing and dragging labels.
+let lastPlaces = new Map<string, LabelPlace>();
+
+/** Offset from a point to the left end of its label's baseline, as last drawn on screen. */
+export function labelStart(p: Point): Pos {
+  const place = lastPlaces.get(p.id);
+  if (!place) return labelOffset(p);
+  const shift = place.anchor === 'end' ? place.w : place.anchor === 'middle' ? place.w / 2 : 0;
+  return { x: place.x - shift, y: place.y };
+}
+
+/** Default label offset, used where no automatic placement applies. */
+function labelOffset(p: Point): Pos {
   if (p.labelAt) return p.labelAt;
-  if (p.kind === 'anchor') return { x: 0, y: -12 };
+  if (p.kind === 'anchor') return { x: -textWidth(p.label, FONT_SIZE, true) / 2, y: -12 };
   // Clear of the inertia bar when there is one.
   return { x: LABEL_DX + (p.inertia ? 12 : 0), y: LABEL_DY };
 }
@@ -221,10 +233,31 @@ export function buildMap(map: WMap, stepIdx: number, opts: RenderOpts = {}): SVG
   }
 
   const moves = stepIdx > 0 ? map.steps[stepIdx - 1]?.moves ?? {} : {};
+  // Everything a label should keep clear of: links, evolution arrows, points and ghosts.
+  const segments: Array<[Pos, Pos]> = [];
+  const dots: Pos[] = [...at.values()];
+  for (const link of map.links) {
+    const a = at.get(link.from);
+    const b = at.get(link.to);
+    if (a && b) segments.push([a, b]);
+  }
   for (const p of map.points) {
     const to = at.get(p.id);
-    if (moves[p.id] && to) root.append(evolveArrow(toPx(positionAt(map, p, stepIdx - 1)), to));
+    if (!moves[p.id] || !to) continue;
+    const from = toPx(positionAt(map, p, stepIdx - 1));
+    root.append(evolveArrow(from, to));
+    segments.push([from, to]);
+    dots.push(from);
   }
+  const items: LabelItem[] = [];
+  for (const p of map.points) {
+    const px = at.get(p.id);
+    if (px) items.push({ id: p.id, at: px, text: p.label, isAnchor: p.kind === 'anchor', inertia: !!p.inertia, fixed: p.labelAt });
+  }
+  const places = placeLabels(
+    items, segments, dots, { l: M.l + 2, t: 6, r: size.w - 4, b: size.h - M.b - 2 }, FONT_SIZE,
+  );
+  if (opts.sel) lastPlaces = places;
 
   for (const p of map.points) {
     const px = at.get(p.id);
@@ -254,12 +287,11 @@ export function buildMap(map: WMap, stepIdx: number, opts: RenderOpts = {}): SVG
       );
     }
     if (p.inertia) root.append(svgEl('rect', { x: px.x + R + 9, y: px.y - 11, width: 5, height: 22, fill: ink }));
-    const off = labelOffset(p);
+    const place = places.get(p.id) ?? { ...labelOffset(p), anchor: 'start' as const };
     root.append(
-      label(px.x + off.x, px.y + off.y, p.label, {
-        'data-label': p.id, fill: ink,
+      label(px.x + place.x, px.y + place.y, p.label, {
+        'data-label': p.id, fill: ink, 'text-anchor': place.anchor,
         ...(anchor ? { 'font-weight': 'bold' } : {}),
-        ...(anchor && !p.labelAt ? { 'text-anchor': 'middle' } : {}),
       }),
     );
   }

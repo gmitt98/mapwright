@@ -23,7 +23,8 @@ To learn it, read Simon Wardley's own writing: his book
   previous position stays as a ghost with a red arrow to the new one.
 - Add a component inside a step and it appears from that step on, drawn in red. Delete one
   inside a step and earlier steps keep it.
-- Mark a point as an anchor or give it inertia, and drag any label to where it reads best.
+- Mark a point as an anchor or give it inertia. Labels place themselves clear of links and
+  arrows; drag one to pin it where you want.
 - Undo and redo with Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z.
 - Flip between the original map and any step, or show two side by side: **Compare** puts the
   original beside the current step, and shift-clicking a step picks a different one to compare.

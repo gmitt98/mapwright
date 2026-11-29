@@ -1,6 +1,6 @@
 import { editInline } from './inlineEdit';
 import { pointsAt, positionAt, stepIdAt, uid, visibleAt, type Note, type Point, type Pos, type WMap } from './model';
-import { FONT_SIZE, fromPx, labelOffset, svgEl, toPx } from './render';
+import { FONT_SIZE, fromPx, labelStart, svgEl, toPx } from './render';
 import { activeMap, checkpoint, emptySel, mutate, save, setUi, touch, ui } from './store';
 
 type Drag =
@@ -37,7 +37,7 @@ function editAt(
 
 export function editPointLabel(svg: SVGSVGElement, map: WMap, point: Point): void {
   const px = toPx(positionAt(map, point, ui.step));
-  const off = labelOffset(point);
+  const off = labelStart(point);
   editAt(svg, { x: px.x + off.x, y: px.y + off.y }, point.label, false, (value) =>
     mutate(() => (point.label = value)),
   );
@@ -158,7 +158,7 @@ export function attachInteractions(svg: SVGSVGElement): void {
         return;
       }
       if (labelId && !e.shiftKey) {
-        drag = { kind: 'label', start: px, point, origin: labelOffset(point), moved: false };
+        drag = { kind: 'label', start: px, point, origin: labelStart(point), moved: false };
         svg.setPointerCapture(e.pointerId);
         return;
       }

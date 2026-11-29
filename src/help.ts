@@ -11,7 +11,7 @@ const SECTIONS: Array<[string, Array<[string, string]>]> = [
       ['Select several', 'Shift-click, or drag a box on empty space'],
       ['Group', 'Select points, then Group. Click the group to set its label and colour'],
       ['Add a note', 'Note (N), click the map, type. Shift+Enter for a new line'],
-      ['Move a label', 'Drag the name'],
+      ['Labels', 'They place themselves clear of lines. Drag one to pin it; Reset label unpins it'],
       ['Anchor, inertia', 'Select a point, then Anchor or Inertia'],
       ['Tools', 'V select, C component, L link, N note'],
       ['Delete', 'Select, then press Delete'],
