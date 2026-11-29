@@ -29,3 +29,18 @@ export function focusLabel(): void {
 }
 
 export const fileSafe = (name: string): string => name.trim().replace(/[^\w-]+/g, '-') || 'map';
+
+export function openDialog(title: string, ...body: Array<Node | string>): HTMLDialogElement {
+  const dialog = h('dialog', { className: 'dialog' });
+  const close = h('button', { textContent: 'Close', onclick: () => dialog.close() });
+  dialog.append(
+    h('div', { className: 'col' }, h('h2', { textContent: title }), ...body, h('div', { className: 'row' }, close)),
+  );
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+  return dialog;
+}
+
+export const list = (items: string[], className = ''): HTMLElement =>
+  h('ul', { className }, ...items.map((text) => h('li', { textContent: text })));

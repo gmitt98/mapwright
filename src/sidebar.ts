@@ -1,4 +1,5 @@
 import { download, h } from './dom';
+import { openHelp } from './help';
 import { openOwmExport, openOwmImport } from './owmDialog';
 import { createMap, deleteMap, exportJson, importJson, selectMap, state } from './store';
 
@@ -44,6 +45,7 @@ export function renderSidebar(el: HTMLElement): void {
     h('ul', {}, ...items),
     h('button', { textContent: '+ New map', onclick: createMap }),
     h('span', { className: 'gap' }),
+    h('button', { textContent: 'Help', onclick: openHelp }),
     h('button', { textContent: 'Export OWM', onclick: openOwmExport }),
     h('button', { textContent: 'Import OWM', onclick: openOwmImport }),
     h('button', {
