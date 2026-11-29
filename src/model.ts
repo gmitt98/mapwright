@@ -5,7 +5,13 @@ export interface Pos {
 export interface Point extends Pos {
   id: string;
   label: string;
-  kind?: 'anchor';
+  kind?: 'anchor' | 'submap';
+  /** How the component will be delivered. */
+  method?: 'build' | 'buy' | 'outsource';
+  /** For a submap: the map this component stands for. */
+  submapId?: string;
+  /** For a pipeline variant: the parent component. It shares the parent's height on the map. */
+  pipelineOf?: string;
   inertia?: boolean;
   /** Label offset from the point, in map units. Absent = the default position. */
   labelAt?: Pos;
@@ -74,7 +80,14 @@ export function positionAt(map: WMap, point: Point, stepIdx: number): Pos {
     const move = map.steps[i].moves[point.id];
     if (move) pos = move;
   }
+  // A pipeline variant only has its own evolution; its height follows the parent.
+  const parent = point.pipelineOf ? map.points.find((p) => p.id === point.pipelineOf) : undefined;
+  if (parent && !parent.pipelineOf) pos = { x: pos.x, y: positionAt(map, parent, stepIdx).y };
   return pos;
+}
+
+export function variantsOf(map: WMap, parentId: string): Point[] {
+  return map.points.filter((p) => p.pipelineOf === parentId);
 }
 
 const stepNumber = (map: WMap, stepId: string | undefined): number =>
@@ -147,6 +160,11 @@ export function removePointAt(map: WMap, id: string, stepIdx: number): void {
 }
 
 export function removePoint(map: WMap, id: string): void {
+  // Variants of a deleted pipeline become ordinary components where they stand.
+  for (const v of variantsOf(map, id)) {
+    v.y = positionAt(map, v, 0).y;
+    delete v.pipelineOf;
+  }
   map.points = map.points.filter((p) => p.id !== id);
   map.links = map.links.filter((l) => l.from !== id && l.to !== id);
   for (const g of map.groups) g.pointIds = g.pointIds.filter((pid) => pid !== id);

@@ -2,11 +2,11 @@
 import { focusLabel, h } from './dom';
 import { editNote, editPointLabel } from './interact';
 import {
-  GROUP_COLORS, goneAt, NOTE_BG_COLORS, NOTE_TEXT_COLORS, positionAt, removePointAt, stepLabel, uid, visibleAt, type Group, type Note, type Point, type Pos, type WMap,
+  clamp01, GROUP_COLORS, goneAt, NOTE_BG_COLORS, NOTE_TEXT_COLORS, positionAt, removePointAt, stepIdAt, stepLabel, uid, visibleAt, type Group, type Note, type Point, type Pos, type WMap,
 } from './model';
-import { toast } from './popups';
-import { labelStart, toPx } from './render';
-import { activeMap, emptySel, endUndoGroup, mutate, revision, ui } from './store';
+import { openMenu, toast } from './popups';
+import { labelStart, pxAt, toPx } from './render';
+import { activeMap, emptySel, endUndoGroup, mutate, revision, selectMap, state, ui } from './store';
 
 let lastKey = '';
 
@@ -89,6 +89,88 @@ function noteBar(svg: SVGSVGElement, map: WMap, note: Note): HTMLElement[] {
   ];
 }
 
+const METHODS: Array<[Point['method'], string]> = [
+  [undefined, 'None'],
+  ['build', 'Build'],
+  ['buy', 'Buy'],
+  ['outsource', 'Outsource'],
+];
+
+/** Build / buy / outsource: how the component will be delivered. */
+function methodMenu(points: Point[]): HTMLElement {
+  const button = h('button', { className: 'caret', textContent: 'Method' });
+  button.onclick = () =>
+    openMenu(
+      button,
+      METHODS.map(([method, label]) => ({
+        label,
+        hint: points.every((p) => p.method === method) ? '✓' : undefined,
+        onClick: () => mutate(() => points.forEach((p) => (method ? (p.method = method) : delete p.method))),
+      })),
+    );
+  return button;
+}
+
+/** Pipeline and submap controls for a single selected point. */
+function typeButtons(svg: SVGSVGElement, map: WMap, point: Point): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  if (point.pipelineOf) {
+    out.push(
+      btn('Leave pipeline', () =>
+        mutate(() => {
+          point.y = positionAt(map, point, 0).y;
+          delete point.pipelineOf;
+        }),
+      ),
+    );
+  } else if (point.kind !== 'anchor') {
+    out.push(
+      btn('Add variant', () => {
+        const at = positionAt(map, point, ui.step);
+        const variant: Point = { id: uid(), label: 'New variant', x: clamp01(at.x + 0.08), y: at.y, pipelineOf: point.id };
+        const bornStepId = stepIdAt(map, ui.step);
+        if (bornStepId) variant.bornStepId = bornStepId;
+        mutate(() => {
+          map.points.push(variant);
+          ui.sel = { ...emptySel(), points: [variant.id] };
+        });
+        editPointLabel(svg, map, variant);
+      }),
+    );
+  }
+  const others = state.maps.filter((m) => m.id !== map.id);
+  const submap = h('button', { className: point.kind === 'submap' ? 'caret active' : 'caret', textContent: 'Submap' });
+  submap.onclick = () =>
+    openMenu(submap, [
+      ...others.map((m) => ({
+        label: m.name || 'Untitled map',
+        hint: point.submapId === m.id ? '✓' : undefined,
+        onClick: () =>
+          mutate(() => {
+            point.kind = 'submap';
+            point.submapId = m.id;
+          }),
+      })),
+      ...(others.length === 0 ? [{ label: 'No other maps yet', onClick: () => undefined }] : []),
+      ...(point.kind === 'submap'
+        ? [
+            {
+              label: 'Not a submap',
+              onClick: () =>
+                mutate(() => {
+                  delete point.kind;
+                  delete point.submapId;
+                }),
+            },
+          ]
+        : []),
+    ]);
+  out.push(submap);
+  const target = others.find((m) => m.id === point.submapId);
+  if (point.kind === 'submap' && target) out.push(btn(`Open ${target.name || 'map'}`, () => selectMap(target.id)));
+  return out;
+}
+
 function pointsBar(svg: SVGSVGElement, map: WMap, points: Point[]): HTMLElement[] {
   const single = points.length === 1 ? points[0] : undefined;
   if (single && goneAt(map, single) === ui.step) {
@@ -104,8 +186,14 @@ function pointsBar(svg: SVGSVGElement, map: WMap, points: Point[]): HTMLElement[
     return btn(text, () => mutate(() => points.forEach((p) => set(p, !on))), on ? 'active' : '');
   };
   out.push(
-    toggle('Anchor', (p) => p.kind === 'anchor', (p, on) => (on ? (p.kind = 'anchor') : delete p.kind)),
+    toggle('Anchor', (p) => p.kind === 'anchor', (p, on) => {
+      delete p.submapId;
+      if (on) p.kind = 'anchor';
+      else delete p.kind;
+    }),
     toggle('Inertia', (p) => !!p.inertia, (p, on) => (on ? (p.inertia = true) : delete p.inertia)),
+    methodMenu(points),
+    ...(single ? typeButtons(svg, map, single) : []),
     btn('Group', () => {
       const id = uid();
       mutate(() => {
@@ -131,7 +219,7 @@ function pointsBar(svg: SVGSVGElement, map: WMap, points: Point[]): HTMLElement[
 /** Where the bar should point: the top-centre of the selection, in map pixels. */
 function anchorOf(map: WMap, points: Point[], group: Group | undefined): Pos | null {
   const { sel, step } = ui;
-  const at = (p: Point) => toPx(positionAt(map, p, step));
+  const at = (p: Point) => pxAt(map, p, step);
   const top = (list: Pos[], lift: number): Pos | null =>
     list.length
       ? { x: list.reduce((sum, p) => sum + p.x, 0) / list.length, y: Math.min(...list.map((p) => p.y)) - lift }
@@ -169,7 +257,7 @@ export function renderSelbar(el: HTMLElement, svg: SVGSVGElement, canvas: HTMLEl
   // Rebuild only when the selection or its state changes, so a focused field keeps focus.
   const moves = map.steps[step - 1]?.moves ?? {};
   const flags = points.map(
-    (p) => `${p.kind ?? ''}${p.inertia ? 'i' : ''}${p.labelAt ? 'l' : ''}${p.goneStepId ?? ''}${moves[p.id] ? 'm' : ''}`,
+    (p) => `${p.kind ?? ''}${p.method ?? ''}${p.submapId ?? ''}${p.pipelineOf ?? ''}${p.inertia ? 'i' : ''}${p.labelAt ? 'l' : ''}${p.goneStepId ?? ''}${moves[p.id] ? 'm' : ''}`,
   );
   const key = [map.id, revision, step, sel.points.join(','), sel.link, sel.group, sel.note, group?.color, group?.labelColor, !!group?.labelAt, note?.color, note?.bg, flags.join(',')].join('|');
   if (key !== lastKey) {

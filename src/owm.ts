@@ -37,6 +37,7 @@ export function toOwm(map: WMap, fromIdx: number, toIdx: number): OwmExport {
   let vertical = 0;
   let appearing = 0;
   const shown = new Set<string>();
+  const variants = new Map<string, string[]>();
   for (const p of map.points) {
     const atFrom = visibleAt(map, p, fromIdx);
     const atTo = visibleAt(map, p, toIdx);
@@ -46,11 +47,20 @@ export function toOwm(map: WMap, fromIdx: number, toIdx: number): OwmExport {
     const from = positionAt(map, p, atFrom ? fromIdx : toIdx);
     const to = positionAt(map, p, atTo ? toIdx : fromIdx);
     const label = p.labelAt ? ` label [${Math.round(p.labelAt.x)}, ${Math.round(p.labelAt.y)}]` : '';
-    const keyword = p.kind === 'anchor' ? 'anchor' : 'component';
-    lines.push(`${keyword} ${names.get(p.id)} ${coords(from)}${label}${p.inertia ? ' inertia' : ''}`);
+    if (p.pipelineOf && names.has(p.pipelineOf)) {
+      // Pipeline variants are written inside their parent's block, with evolution only.
+      variants.set(p.pipelineOf, [...(variants.get(p.pipelineOf) ?? []), `  component ${names.get(p.id)} [${num(from.x)}]${label}`]);
+    } else {
+      const keyword = p.kind === 'anchor' ? 'anchor' : p.kind === 'submap' ? 'submap' : 'component';
+      const extras = `${label}${p.inertia ? ' inertia' : ''}${p.method ? ` (${p.method})` : ''}`;
+      lines.push(`${keyword} ${names.get(p.id)} ${coords(from)}${extras}`);
+    }
     if (Math.abs(to.x - from.x) > EPS) evolves.push(`evolve ${names.get(p.id)} ${num(to.x)}`);
     if (Math.abs(to.y - from.y) > EPS) vertical++;
     if (atFrom !== atTo) appearing++;
+  }
+  for (const [parentId, rows] of variants) {
+    if (shown.has(parentId)) lines.push('', `pipeline ${names.get(parentId)}`, '{', ...rows, '}');
   }
   lines.push('');
   for (const l of map.links) {
@@ -78,7 +88,18 @@ export function toOwm(map: WMap, fromIdx: number, toIdx: number): OwmExport {
 
 export interface OwmParsed {
   title: string;
-  components: Array<{ name: string; anchor: boolean; inertia: boolean; labelAt?: Pos } & Pos>;
+  components: Array<
+    {
+      name: string;
+      anchor: boolean;
+      submap: boolean;
+      inertia: boolean;
+      method?: Point['method'];
+      /** Name of the pipeline parent, for a variant. Its height comes from the parent. */
+      pipelineOf?: string;
+      labelAt?: Pos;
+    } & Pos
+  >;
   links: Array<[string, string]>;
   evolves: Array<{ name: string; x: number }>;
   notes: Array<{ text: string } & Pos>;
@@ -89,6 +110,8 @@ export interface OwmParsed {
 const N = String.raw`(\d*\.?\d+)`;
 const PAIR = String.raw`\[\s*${N}\s*,\s*${N}\s*\]`;
 const COMPONENT = new RegExp(String.raw`^(component|anchor|market|ecosystem|submap)\s+(.+?)\s*${PAIR}(.*)$`);
+const VARIANT = new RegExp(String.raw`^component\s+(.+?)\s*\[\s*${N}\s*\](.*)$`);
+const METHOD = /\((build|buy|outsource)\)/;
 const LABEL = /label\s*\[\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\]/;
 const NOTE = new RegExp(String.raw`^note\s+\+?(.+?)\s*${PAIR}`);
 const EVOLVE = new RegExp(String.raw`^evolve\s+(.+?)\s+${N}\s*(?:$|label\b|inertia\b|\()`);
@@ -100,6 +123,7 @@ const inRange = (p: Pos): boolean => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 
 export function parseOwm(text: string): OwmParsed {
   const out: OwmParsed = { title: '', components: [], links: [], evolves: [], notes: [], groups: [], skipped: [] };
   const rawLinks: Array<[string, string, string]> = [];
+  let pipeline: string | null = null;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
@@ -111,11 +135,27 @@ export function parseOwm(text: string): OwmParsed {
       continue;
     } else if ((m = line.match(/^title\s+(.+)$/))) {
       out.title = m[1].trim();
+    } else if (line === '{') {
+      continue;
+    } else if (line === '}') {
+      pipeline = null;
+    } else if ((m = line.match(/^pipeline\s+([^[{]+?)\s*\{?$/))) {
+      pipeline = m[1].trim();
+    } else if (pipeline && (m = line.match(VARIANT)) && Number(m[2]) <= 1) {
+      const label = m[3].match(LABEL);
+      out.components.push({
+        name: m[1].trim(), anchor: false, submap: false, inertia: false, pipelineOf: pipeline,
+        ...(label ? { labelAt: { x: Number(label[1]), y: Number(label[2]) } } : {}),
+        x: Number(m[2]), y: 0.5,
+      });
     } else if ((m = line.match(COMPONENT)) && inRange(at(m[3], m[4]))) {
       const label = m[5].match(LABEL);
+      const method = m[5].match(METHOD);
       out.components.push({
         name: m[2].trim(),
         anchor: m[1] === 'anchor',
+        submap: m[1] === 'submap',
+        ...(method ? { method: method[1] as Point['method'] } : {}),
         inertia: /\binertia\b/.test(m[5]),
         ...(label ? { labelAt: { x: Number(label[1]), y: Number(label[2]) } } : {}),
         ...at(m[3], m[4]),
@@ -167,12 +207,18 @@ export function applyOwm(map: WMap, parsed: OwmParsed): OwmResult {
   const moves = arrival.moves;
   let added = 0;
   for (const c of parsed.components) {
-    const pos = { x: c.x, y: c.y };
     const id = ids.get(c.name);
     const now = id ? current.get(id) : undefined;
+    // A pipeline variant takes its height from the parent, which is listed before it.
+    const parentId = c.pipelineOf ? ids.get(c.pipelineOf) : undefined;
+    const parentNow = parentId ? current.get(parentId) : undefined;
+    const pos = { x: c.x, y: parentNow ? parentNow.y : c.pipelineOf && now ? now.y : c.y };
     if (!id || !now) {
       const point: Point = { id: uid(), label: c.name, ...pos };
       if (c.anchor) point.kind = 'anchor';
+      if (c.submap) point.kind = 'submap';
+      if (c.method) point.method = c.method;
+      if (parentId) point.pipelineOf = parentId;
       if (c.inertia) point.inertia = true;
       if (c.labelAt) point.labelAt = c.labelAt;
       if (!fresh) point.bornStepId = arrival.id;

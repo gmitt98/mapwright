@@ -1,6 +1,7 @@
 import {
-  clamp01, convexHull, goneAt, isNewAt, notesAt, pointsAt, positionAt, type Point, type Pos, type WMap,
+  clamp01, convexHull, goneAt, isNewAt, notesAt, pointsAt, positionAt, variantsOf, type Point, type Pos, type WMap,
 } from './model';
+import { methodRing, PIPE_DROP, pipelineBox, pipelineSquare, submapDot } from './marks';
 import { placeLabels, textWidth, type LabelItem, type LabelPlace, type Rect } from './labels';
 import type { Selection } from './store';
 
@@ -171,6 +172,12 @@ export function labelStart(p: Point): Pos {
   return { x: place.x - shift, y: place.y };
 }
 
+/** A point's position in map pixels. Pipeline variants sit just below their parent's line. */
+export function pxAt(map: WMap, p: Point, stepIdx: number): Pos {
+  const px = toPx(positionAt(map, p, stepIdx));
+  return p.pipelineOf ? { x: px.x, y: px.y + PIPE_DROP } : px;
+}
+
 /** Default label offset, used where no automatic placement applies. */
 function labelOffset(p: Point): Pos {
   if (p.labelAt) return p.labelAt;
@@ -202,7 +209,7 @@ export function buildMap(map: WMap, stepIdx: number, opts: RenderOpts = {}): SVG
   const root = axes(opts.title);
   const sel = opts.sel;
   const at = new Map<string, Pos>();
-  for (const p of pointsAt(map, stepIdx)) at.set(p.id, toPx(positionAt(map, p, stepIdx)));
+  for (const p of pointsAt(map, stepIdx)) at.set(p.id, pxAt(map, p, stepIdx));
 
   // Group names are drawn after the links (so they sit on top) and point labels avoid them.
   const groupLabels: SVGTextElement[] = [];
@@ -244,6 +251,7 @@ export function buildMap(map: WMap, stepIdx: number, opts: RenderOpts = {}): SVG
   const moves = stepIdx > 0 ? map.steps[stepIdx - 1]?.moves ?? {} : {};
   // Everything a label should keep clear of: links, evolution arrows, points and ghosts.
   const segments: Array<[Pos, Pos]> = [];
+  const arrows: SVGGElement[] = [];
   const dots: Pos[] = [...at.values()];
   for (const link of map.links) {
     const a = at.get(link.from);
@@ -253,15 +261,30 @@ export function buildMap(map: WMap, stepIdx: number, opts: RenderOpts = {}): SVG
   for (const p of map.points) {
     const to = at.get(p.id);
     if (!moves[p.id] || !to) continue;
-    const from = toPx(positionAt(map, p, stepIdx - 1));
-    root.append(evolveArrow(from, to));
+    const from = pxAt(map, p, stepIdx - 1);
+    arrows.push(evolveArrow(from, to));
     segments.push([from, to]);
     dots.push(from);
   }
+  // Pipeline boxes sit over the links, under the points.
+  const pipelines = new Set<string>();
+  for (const p of map.points) {
+    const parentPx = at.get(p.id);
+    const variants = variantsOf(map, p.id).map((v) => at.get(v.id)).filter((v): v is Pos => !!v);
+    if (!parentPx || variants.length === 0) continue;
+    pipelines.add(p.id);
+    const { box, edges, area } = pipelineBox(parentPx, variants);
+    root.append(box);
+    segments.push(...edges);
+    blocked.push(area); // labels go outside the box
+  }
+  root.append(...arrows);
   const items: LabelItem[] = [];
   for (const p of map.points) {
     const px = at.get(p.id);
-    if (px) items.push({ id: p.id, at: px, text: p.label, isAnchor: p.kind === 'anchor', inertia: !!p.inertia, fixed: p.labelAt });
+    if (!px) continue;
+    const pad = (p.inertia ? 12 : 0) + (p.method ? 7 : 0);
+    items.push({ id: p.id, at: px, text: p.label, isAnchor: p.kind === 'anchor', pad, fixed: p.labelAt });
   }
   const places = placeLabels(
     items, segments, dots, { l: M.l + 2, t: 6, r: size.w - 4, b: size.h - M.b - 2 }, FONT_SIZE, blocked,
@@ -273,19 +296,25 @@ export function buildMap(map: WMap, stepIdx: number, opts: RenderOpts = {}): SVG
     const px = at.get(p.id);
     if (!px) {
       // Removed in this step: left as a struck-through ghost so the change is visible.
-      if (stepIdx > 0 && goneAt(map, p) === stepIdx) root.append(removedGhost(p, toPx(positionAt(map, p, stepIdx))));
+      if (stepIdx > 0 && goneAt(map, p) === stepIdx) root.append(removedGhost(p, pxAt(map, p, stepIdx)));
       continue;
     }
     const selected = sel?.points.includes(p.id) || opts.connectFrom === p.id;
     const ink = isNewAt(map, p, stepIdx) ? EVOLVE : INK;
     const anchor = p.kind === 'anchor';
-    root.append(
-      svgEl('circle', {
-        cx: px.x, cy: px.y, r: R, fill: '#fff', 'fill-opacity': anchor ? 0 : 1,
-        stroke: selected ? ACCENT : ink, 'stroke-opacity': anchor && !selected ? 0 : 1,
-        'stroke-width': selected ? 3 : 1.5, 'data-point': p.id,
-      }),
-    );
+    const outline = { stroke: selected ? ACCENT : ink, 'stroke-width': selected ? 3 : 1.5, 'data-point': p.id };
+    if (p.method) root.append(methodRing(px, p.method));
+    if (pipelines.has(p.id)) {
+      root.append(pipelineSquare(px, outline));
+    } else {
+      root.append(
+        svgEl('circle', {
+          cx: px.x, cy: px.y, r: R, fill: '#fff', 'fill-opacity': anchor ? 0 : 1,
+          'stroke-opacity': anchor && !selected ? 0 : 1, ...outline,
+        }),
+      );
+    }
+    if (p.kind === 'submap') root.append(submapDot(px, ink));
     if (opts.handleFor === p.id) {
       const hx = px.x + 22;
       const hy = px.y + 25;
@@ -296,7 +325,7 @@ export function buildMap(map: WMap, stepIdx: number, opts: RenderOpts = {}): SVG
         }),
       );
     }
-    if (p.inertia) root.append(svgEl('rect', { x: px.x + R + 9, y: px.y - 11, width: 5, height: 22, fill: ink }));
+    if (p.inertia) root.append(svgEl('rect', { x: px.x + R + (p.method ? 14 : 9), y: px.y - 11, width: 5, height: 22, fill: ink }));
     const place = places.get(p.id) ?? { ...labelOffset(p), anchor: 'start' as const };
     root.append(
       label(px.x + place.x, px.y + place.y, p.label, {

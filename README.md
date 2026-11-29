@@ -24,6 +24,8 @@ To learn it, read Simon Wardley's own writing: his book
   previous position stays as a ghost with a red arrow to the new one.
 - Add a component inside a step and it appears from that step on, drawn in red. Delete one
   inside a step and earlier steps keep it.
+- Mark how a component is delivered (build, buy, outsource), give it pipeline variants, or
+  make it a submap that opens another of your maps.
 - Mark a point as an anchor or give it inertia. Labels place themselves clear of links and
   arrows; drag one to pin it where you want.
 - Undo and redo with Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z.
@@ -74,9 +76,8 @@ note Kettles are becoming a product [0.30, 0.40]
 Coordinates are `[visibility, evolution]`, each from 0 to 1, with visibility 1 at the top.
 
 **Import** makes a new map from the text. `component` lines become the original map and
-`evolve` lines become Step 1. Anchors, inertia and label positions are kept. Markets,
-ecosystems and submaps come in as ordinary points. Lines Mapwright has no equivalent for (pipelines, annotations, accelerators and
-so on) are skipped and listed after the import.
+`evolve` lines become Step 1. Anchors, inertia, label positions, build/buy/outsource,
+pipelines and submaps are kept. Markets and ecosystems come in as ordinary points. Lines Mapwright has no equivalent for (annotations, accelerators and so on) are skipped and listed after the import.
 
 **More than one evolution.** OWM text holds one evolution per component, so a map with
 several steps is a chain of texts. Import the first as a new map, then import each later

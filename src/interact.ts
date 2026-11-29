@@ -1,6 +1,6 @@
 import { editInline } from './inlineEdit';
 import { pointsAt, positionAt, stepIdAt, uid, visibleAt, type Group, type Note, type Point, type Pos, type WMap } from './model';
-import { FONT_SIZE, fromPx, labelStart, svgEl, toPx } from './render';
+import { FONT_SIZE, fromPx, labelStart, pxAt, svgEl, toPx } from './render';
 import { activeMap, checkpoint, emptySel, mutate, save, setUi, touch, ui } from './store';
 
 type Drag =
@@ -37,7 +37,7 @@ function editAt(
 }
 
 export function editPointLabel(svg: SVGSVGElement, map: WMap, point: Point): void {
-  const px = toPx(positionAt(map, point, ui.step));
+  const px = pxAt(map, point, ui.step);
   const off = labelStart(point);
   editAt(svg, { x: px.x + off.x, y: px.y + off.y }, point.label, false, (value) =>
     mutate(() => (point.label = value)),
@@ -129,7 +129,7 @@ export function attachInteractions(svg: SVGSVGElement): void {
     if (handleId) {
       const from = present(handleId);
       if (!from) return;
-      const at = toPx(positionAt(map, from, ui.step));
+      const at = pxAt(map, from, ui.step);
       const line = svgEl('line', {
         x1: at.x, y1: at.y, x2: px.x, y2: px.y,
         stroke: '#1a73e8', 'stroke-width': 2, 'stroke-dasharray': '5 4', 'pointer-events': 'none',
@@ -293,7 +293,7 @@ export function attachInteractions(svg: SVGSVGElement): void {
     const [y0, y1] = [Math.min(px.y, done.start.y), Math.max(px.y, done.start.y)];
     const hit = pointsAt(map, ui.step)
       .filter((p) => {
-        const at = toPx(positionAt(map, p, ui.step));
+        const at = pxAt(map, p, ui.step);
         return at.x >= x0 && at.x <= x1 && at.y >= y0 && at.y <= y1;
       })
       .map((p) => p.id);

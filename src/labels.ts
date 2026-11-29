@@ -12,7 +12,8 @@ export interface LabelItem {
   at: Pos;
   text: string;
   isAnchor: boolean;
-  inertia: boolean;
+  /** Extra room to leave on the right of the point, for an inertia bar or a method ring. */
+  pad: number;
   /** A position the user chose by dragging; never moved automatically. */
   fixed?: Pos;
 }
@@ -97,8 +98,7 @@ export function placeLabels(
     let best: LabelPlace | undefined;
     let bestCost = Infinity;
     (item.isAnchor ? ANCHOR_AROUND : AROUND).forEach(([anchor, dx, dy], rank) => {
-      // Step right of the inertia bar when there is one.
-      const place: LabelPlace = { anchor, x: dx + (item.inertia && anchor === 'start' ? 12 : 0), y: dy, w };
+      const place: LabelPlace = { anchor, x: dx + (anchor === 'start' ? item.pad : anchor === 'end' ? -item.pad / 2 : 0), y: dy, w };
       const rect = rectOf(item.at, place, size);
       let cost = rank * 0.4;
       for (const [a, b] of segments) if (crosses(a, b, rect)) cost += 10;
