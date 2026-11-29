@@ -53,15 +53,18 @@ function render(): void {
   const map = activeMap();
   if (!map) return;
   ui.step = Math.min(ui.step, map.steps.length);
-  const comparing = ui.compare && ui.step > 0;
+  ui.compareWith = Math.min(ui.compareWith, map.steps.length);
+  const comparing = ui.compare && ui.compareWith !== ui.step;
   if (document.activeElement !== nameInput) nameInput.value = map.name;
   canvas.dataset.mode = ui.mode;
   svgCompare.style.display = comparing ? '' : 'none';
+  // Earlier step on the left (or top), later one after it.
+  svgCompare.style.order = ui.compareWith > ui.step ? '1' : '';
   // The map is drawn at the pixel size of its own area, so text never scales.
   setSize(svgMain.clientWidth, svgMain.clientHeight);
   const { w, h: height } = getSize();
   for (const svg of [svgMain, svgCompare]) svg.setAttribute('viewBox', `0 0 ${w} ${height}`);
-  svgCompare.replaceChildren(...(comparing ? [buildMap(map, 0, { title: stepLabel(map, 0) })] : []));
+  svgCompare.replaceChildren(...(comparing ? [buildMap(map, ui.compareWith, { title: stepLabel(map, ui.compareWith) })] : []));
   const { sel } = ui;
   svgMain.replaceChildren(
     buildMap(map, ui.step, {

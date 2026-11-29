@@ -23,7 +23,7 @@ const SECTIONS: Array<[string, Array<[string, string]>]> = [
     [
       ['Add a step', '+ Evolve, then drag the points that change in that step'],
       ['Rename a step', 'Double-click its tab'],
-      ['See before and after', 'Compare'],
+      ['See before and after', 'Compare shows the original beside the step. Shift-click any step to compare with that one'],
       ['New in a step', 'Add a point while on a step. It appears from that step on, in red'],
       ['Gone in a step', 'Delete a point while on a step. Earlier steps keep it'],
       ['Reset a move', 'Select the point, then Reset move'],

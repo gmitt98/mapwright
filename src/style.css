@@ -201,6 +201,10 @@ header {
   background: #111;
   border-color: #111;
 }
+.pill.cmp {
+  border: 2px solid #111;
+  padding: 0 11px;
+}
 .pill.add {
   color: #d62828;
   border: 1px dashed #d62828;
@@ -235,7 +239,9 @@ header {
 #stage {
   display: flex;
   flex: 1;
+  gap: 1px;
   min-height: 0;
+  background: #ddd;
 }
 #stage svg {
   flex: 1 1 0;
@@ -245,16 +251,9 @@ header {
   -webkit-user-select: none;
   touch-action: none;
 }
-#svg-compare {
-  border-right: 1px solid #ddd;
-}
 @media (max-width: 1300px) {
   #stage {
     flex-direction: column;
-  }
-  #svg-compare {
-    border-right: 0;
-    border-bottom: 1px solid #ddd;
   }
 }
 #canvas[data-mode='add'] #svg-main,

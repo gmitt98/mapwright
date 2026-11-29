@@ -25,7 +25,8 @@ To learn it, read Simon Wardley's own writing: his book
   inside a step and earlier steps keep it.
 - Mark a point as an anchor or give it inertia, and drag any label to where it reads best.
 - Undo and redo with Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z.
-- Flip between the original map and any step, or show a step beside the original.
+- Flip between the original map and any step, or show two side by side: **Compare** puts the
+  original beside the current step, and shift-clicking a step picks a different one to compare.
 - Keep as many named maps as you like.
 - Save a PNG. A map with evolution steps saves as one image with every step in order.
 - Export and import all maps as JSON.

@@ -88,13 +88,21 @@ function stepSummary(map: WMap): string {
 export function renderSteps(el: HTMLElement): void {
   const map = activeMap();
   if (!map) return;
+  const comparing = ui.compare && ui.compareWith !== ui.step;
   const pills: HTMLElement[] = [];
   for (let i = 0; i <= map.steps.length; i++) {
     const pill = h('button', {
       textContent: stepLabel(map, i),
-      title: 'Double-click to rename',
-      className: ui.step === i ? 'pill on' : 'pill',
-      onclick: () => {
+      title: 'Double-click to rename. Shift-click to compare',
+      className: ui.step === i ? 'pill on' : comparing && ui.compareWith === i ? 'pill cmp' : 'pill',
+      onclick: (e) => {
+        // Shift-click picks the step to show beside the current one.
+        if (e.shiftKey) {
+          if (i === ui.step) return;
+          if (comparing && ui.compareWith === i) setUi({ compare: false });
+          else setUi({ compare: true, compareWith: i });
+          return;
+        }
         const now = performance.now();
         const isDouble = lastTab.idx === i && now - lastTab.time < 400;
         lastTab = { idx: i, time: isDouble ? 0 : now };
@@ -147,9 +155,9 @@ export function renderSteps(el: HTMLElement): void {
     hint,
     h('button', {
       textContent: 'Compare',
-      title: 'Show the original beside this step',
-      className: ui.compare && ui.step > 0 ? 'active' : '',
-      disabled: ui.step === 0,
+      title: 'Show another step beside this one. Shift-click a step to choose which',
+      className: comparing ? 'active' : '',
+      disabled: ui.step === ui.compareWith,
       onclick: () => setUi({ compare: !ui.compare }),
     }),
   );

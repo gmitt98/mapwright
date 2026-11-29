@@ -13,6 +13,8 @@ export interface Ui {
   mode: Mode;
   step: number; // 0 = original
   compare: boolean;
+  /** Step shown beside the current one when comparing. 0 = the original. */
+  compareWith: number;
   sel: Selection;
   connectFrom: string | null;
 }
@@ -27,6 +29,7 @@ export const ui: Ui = {
   mode: 'select',
   step: 0,
   compare: false,
+  compareWith: 0,
   sel: { points: [], link: null, group: null, note: null },
   connectFrom: null,
 };
@@ -133,7 +136,7 @@ export function load(): void {
 }
 
 function resetView(): void {
-  Object.assign(ui, { mode: 'select', step: 0, compare: false, sel: emptySel(), connectFrom: null });
+  Object.assign(ui, { mode: 'select', step: 0, compare: false, compareWith: 0, sel: emptySel(), connectFrom: null });
 }
 
 export function selectMap(id: string): void {
