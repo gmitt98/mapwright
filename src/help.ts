@@ -11,7 +11,10 @@ const SECTIONS: Array<[string, Array<[string, string]>]> = [
       ['Select several', 'Shift-click, or drag a box on empty space'],
       ['Group', 'Select points, then Group. Set its label and colour on the right'],
       ['Add a note', 'Add note, click the map, type. Shift+Enter for a new line'],
+      ['Move a label', 'Drag the name'],
+      ['Anchor, inertia', 'Select a point, then Anchor or Inertia'],
       ['Delete', 'Select, then press Delete'],
+      ['Undo, redo', 'Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z'],
     ],
   ],
   [
@@ -20,7 +23,9 @@ const SECTIONS: Array<[string, Array<[string, string]>]> = [
       ['Add a step', '+ Evolve, then drag the points that change in that step'],
       ['Rename a step', 'Double-click its tab'],
       ['See before and after', 'Compare with original'],
-      ['Undo a move', 'Select the point, then Undo move'],
+      ['New in a step', 'Add a point while on a step. It appears from that step on, in red'],
+      ['Gone in a step', 'Delete a point while on a step. Earlier steps keep it'],
+      ['Reset a move', 'Select the point, then Reset move'],
     ],
   ],
   [

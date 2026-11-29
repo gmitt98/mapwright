@@ -21,6 +21,10 @@ To learn it, read Simon Wardley's own writing: his book
 - Put free-text notes anywhere on the map. A note belongs to the step it was added on.
 - Add evolution steps: in each step, move the components that evolve together. The
   previous position stays as a ghost with a red arrow to the new one.
+- Add a component inside a step and it appears from that step on, drawn in red. Delete one
+  inside a step and earlier steps keep it.
+- Mark a point as an anchor or give it inertia, and drag any label to where it reads best.
+- Undo and redo with Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z.
 - Flip between the original map and any step, or show a step beside the original.
 - Keep as many named maps as you like.
 - Save a PNG. A map with evolution steps saves as one image with every step in order.
@@ -64,23 +68,28 @@ note Kettles are becoming a product [0.30, 0.40]
 Coordinates are `[visibility, evolution]`, each from 0 to 1, with visibility 1 at the top.
 
 **Import** makes a new map from the text. `component` lines become the original map and
-`evolve` lines become Step 1. Anchors, markets, ecosystems and submaps come in as ordinary
-points. Lines Mapwright has no equivalent for (pipelines, annotations, accelerators and
+`evolve` lines become Step 1. Anchors, inertia and label positions are kept. Markets,
+ecosystems and submaps come in as ordinary points. Lines Mapwright has no equivalent for (pipelines, annotations, accelerators and
 so on) are skipped and listed after the import.
 
 **More than one evolution.** OWM text holds one evolution per component, so a map with
 several steps is a chain of texts. Import the first as a new map, then import each later
 text with **Next step of** selected: components are matched by name, any that sit somewhere
-new become a step, and its `evolve` lines become the step after that.
+new or are new to the map become a step, and its `evolve` lines become the step after that.
 
 **Export** writes one transition at a time: pick the step the components sit at and the
 step they evolve to. Choosing the original and the last step gives the whole journey in
 one map. What OWM cannot hold:
 
 - Up-and-down movement in a step (OWM evolves sideways only).
+- Components appearing or disappearing in a step. They are written as ordinary components.
 - Groups. They are written as `// mapwright-group` comment lines, which Mapwright reads
   back on import.
 - Multi-line notes, which are joined onto one line.
+
+## Credit
+
+Wardley Mapping courtesy of [Simon Wardley](https://medium.com/wardleymaps), CC BY-SA 4.0.
 
 ## Develop
 

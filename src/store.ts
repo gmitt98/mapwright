@@ -49,8 +49,53 @@ export function save(): void {
   }
 }
 
-/** Change map data, persist it, and redraw. */
-export function mutate(fn: () => void): void {
+// Undo history: snapshots of the saved state, kept for this session only.
+const HISTORY_LIMIT = 100;
+const past: string[] = [];
+const future: string[] = [];
+let lastTag = '';
+/** Bumped whenever undo or redo replaces the map objects, so panels rebuild. */
+export let revision = 0;
+
+/** Records the current state as an undo point. Call before changing map data. */
+export function checkpoint(): void {
+  past.push(JSON.stringify(state));
+  if (past.length > HISTORY_LIMIT) past.shift();
+  future.length = 0;
+  lastTag = '';
+}
+
+/** Ends a run of same-tag changes, so the next one starts a new undo point. */
+export const endUndoGroup = (): void => {
+  lastTag = '';
+};
+
+export const canUndo = (): boolean => past.length > 0;
+export const canRedo = (): boolean => future.length > 0;
+
+function restore(from: string[], to: string[]): void {
+  const snapshot = from.pop();
+  if (!snapshot) return;
+  to.push(JSON.stringify(state));
+  Object.assign(state, JSON.parse(snapshot) as Persisted);
+  lastTag = '';
+  revision++;
+  ui.sel = emptySel();
+  ui.connectFrom = null;
+  ui.step = Math.min(ui.step, activeMap()?.steps.length ?? 0);
+  save();
+  notify();
+}
+export const undo = (): void => restore(past, future);
+export const redo = (): void => restore(future, past);
+
+/**
+ * Change map data, persist it, and redraw. Consecutive changes with the same tag
+ * (typing in one field) share a single undo point.
+ */
+export function mutate(fn: () => void, tag = ''): void {
+  if (!tag || tag !== lastTag) checkpoint();
+  lastTag = tag;
   fn();
   save();
   notify();
@@ -100,6 +145,7 @@ export function selectMap(id: string): void {
 
 /** Adds a ready-made map (for example an import) and opens it at the given step. */
 export function addMap(map: WMap, step = 0): void {
+  checkpoint();
   state.maps.push(map);
   selectMap(map.id);
   setUi({ step });
@@ -107,11 +153,13 @@ export function addMap(map: WMap, step = 0): void {
 
 export function createMap(): void {
   const map = newMap('Untitled map');
+  checkpoint();
   state.maps.push(map);
   selectMap(map.id);
 }
 
 export function deleteMap(id: string): void {
+  checkpoint();
   state.maps = state.maps.filter((m) => m.id !== id);
   if (state.maps.length === 0) state.maps.push(newMap('Untitled map'));
   selectMap(activeMap()?.id ?? state.maps[0].id);
@@ -127,6 +175,7 @@ export function importJson(text: string): number {
   const list: unknown =
     parsed && typeof parsed === 'object' && 'maps' in parsed ? (parsed as { maps: unknown }).maps : parsed;
   const maps = adoptMaps(Array.isArray(list) ? list : [list]);
+  if (maps.length > 0) checkpoint();
   for (const m of maps) {
     if (state.maps.some((existing) => existing.id === m.id)) m.id = uid();
     state.maps.push(m);

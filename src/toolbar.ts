@@ -2,7 +2,7 @@ import { h } from './dom';
 import { saveImage } from './exportImage';
 import { editInline } from './inlineEdit';
 import { removeStep, renameStep, stepLabel, uid, type WMap } from './model';
-import { activeMap, emptySel, mutate, setUi, ui, type Mode } from './store';
+import { activeMap, canRedo, canUndo, emptySel, mutate, redo, setUi, ui, undo, type Mode } from './store';
 
 const MODES: Array<[Mode, string]> = [
   ['select', 'Select'],
@@ -38,6 +38,8 @@ export function renderToolbar(el: HTMLElement): void {
       }),
     ),
     h('span', { className: 'gap' }),
+    h('button', { textContent: 'Undo', disabled: !canUndo(), onclick: undo }),
+    h('button', { textContent: 'Redo', disabled: !canRedo(), onclick: redo }),
     h('button', { textContent: 'Save image', onclick: () => void saveImage(map) }),
   );
 }

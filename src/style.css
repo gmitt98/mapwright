@@ -92,6 +92,27 @@ button.active {
   background: #111;
   border-color: #111;
 }
+button:disabled {
+  color: #aaa;
+  cursor: default;
+  background: #fff;
+}
+.pair {
+  display: flex;
+  gap: 6px;
+}
+.pair button {
+  flex: 1;
+}
+.credit {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: #777;
+}
+.credit a {
+  color: inherit;
+}
 button.danger {
   color: #b00020;
 }

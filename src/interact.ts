@@ -1,11 +1,12 @@
 import { editInline } from './inlineEdit';
-import { positionAt, stepIdAt, uid, type Note, type Point, type Pos, type WMap } from './model';
-import { FONT_SIZE, fromPx, LABEL_DX, LABEL_DY, svgEl, toPx } from './render';
-import { activeMap, emptySel, mutate, save, setUi, touch, ui } from './store';
+import { pointsAt, positionAt, stepIdAt, uid, visibleAt, type Note, type Point, type Pos, type WMap } from './model';
+import { FONT_SIZE, fromPx, labelOffset, svgEl, toPx } from './render';
+import { activeMap, checkpoint, emptySel, mutate, save, setUi, touch, ui } from './store';
 
 type Drag =
   | { kind: 'points'; start: Pos; origin: Map<string, Pos>; moved: boolean }
   | { kind: 'note'; start: Pos; note: Note; origin: Pos; moved: boolean }
+  | { kind: 'label'; start: Pos; point: Point; origin: Pos; moved: boolean }
   | { kind: 'marquee'; start: Pos; rect: SVGRectElement; keep: string[] };
 
 function svgPoint(svg: SVGSVGElement, e: MouseEvent): Pos {
@@ -35,7 +36,8 @@ function editAt(
 
 function editPointLabel(svg: SVGSVGElement, map: WMap, point: Point): void {
   const px = toPx(positionAt(map, point, ui.step));
-  editAt(svg, { x: px.x + LABEL_DX, y: px.y + LABEL_DY }, point.label, false, (value) =>
+  const off = labelOffset(point);
+  editAt(svg, { x: px.x + off.x, y: px.y + off.y }, point.label, false, (value) =>
     mutate(() => (point.label = value)),
   );
 }
@@ -75,6 +77,9 @@ function setPosition(map: WMap, id: string, pos: Pos): void {
 
 function addPoint(svg: SVGSVGElement, map: WMap, px: Pos): void {
   const point: Point = { id: uid(), label: 'New component', ...fromPx(px) };
+  // Added inside a step: the component first appears in that step.
+  const bornStepId = stepIdAt(map, ui.step);
+  if (bornStepId) point.bornStepId = bornStepId;
   mutate(() => {
     map.points.push(point);
     ui.sel = { ...emptySel(), points: [point.id] };
@@ -108,14 +113,17 @@ export function attachInteractions(svg: SVGSVGElement): void {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     const target = e.target as Element;
     const px = svgPoint(svg, e);
-    const pointId = dataId(target, 'point') ?? dataId(target, 'label');
+    const labelId = dataId(target, 'label');
+    const pointId = dataId(target, 'point') ?? labelId;
+    const present = (id: string | null): Point | undefined =>
+      map.points.find((p) => p.id === id && visibleAt(map, p, ui.step));
     // Detected by hand: the canvas is redrawn on every press, which defeats native dblclick.
     const isDouble =
       e.timeStamp - lastDown.time < 400 && Math.hypot(e.clientX - lastDown.x, e.clientY - lastDown.y) < 6;
     lastDown = { time: isDouble ? 0 : e.timeStamp, x: e.clientX, y: e.clientY };
 
     if (ui.mode === 'connect') {
-      if (pointId) connect(map, pointId);
+      if (present(pointId)) connect(map, pointId as string);
       else setUi({ connectFrom: null });
       return;
     }
@@ -127,13 +135,19 @@ export function attachInteractions(svg: SVGSVGElement): void {
         points = [pointId];
       }
       setUi({ sel: { ...emptySel(), points } });
-      const point = map.points.find((p) => p.id === pointId);
-      if (isDouble && point) {
+      const point = present(pointId);
+      if (!point) return; // a removed ghost can be selected but not moved
+      if (isDouble) {
         editPointLabel(svg, map, point);
         return;
       }
+      if (labelId && !e.shiftKey) {
+        drag = { kind: 'label', start: px, point, origin: labelOffset(point), moved: false };
+        svg.setPointerCapture(e.pointerId);
+        return;
+      }
       const origin = new Map<string, Pos>();
-      for (const p of map.points) {
+      for (const p of pointsAt(map, ui.step)) {
         if (points.includes(p.id)) origin.set(p.id, positionAt(map, p, ui.step));
       }
       drag = { kind: 'points', start: px, origin, moved: false };
@@ -194,7 +208,13 @@ export function attachInteractions(svg: SVGSVGElement): void {
       return;
     }
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    if (!drag.moved) checkpoint();
     drag.moved = true;
+    if (drag.kind === 'label') {
+      const { point, origin } = drag;
+      touch(() => (point.labelAt = { x: Math.round(origin.x + dx), y: Math.round(origin.y + dy) }));
+      return;
+    }
     const shifted = (from: Pos): Pos => {
       const o = toPx(from);
       return fromPx({ x: o.x + dx, y: o.y + dy });
@@ -223,7 +243,7 @@ export function attachInteractions(svg: SVGSVGElement): void {
     const px = svgPoint(svg, e);
     const [x0, x1] = [Math.min(px.x, done.start.x), Math.max(px.x, done.start.x)];
     const [y0, y1] = [Math.min(px.y, done.start.y), Math.max(px.y, done.start.y)];
-    const hit = map.points
+    const hit = pointsAt(map, ui.step)
       .filter((p) => {
         const at = toPx(positionAt(map, p, ui.step));
         return at.x >= x0 && at.x <= x1 && at.y >= y0 && at.y <= y1;

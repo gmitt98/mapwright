@@ -4,7 +4,7 @@ import { attachInteractions } from './interact';
 import { stepLabel } from './model';
 import { buildMap, H, W } from './render';
 import { renderSidebar } from './sidebar';
-import { activeMap, emptySel, load, mutate, setUi, subscribe, ui } from './store';
+import { activeMap, emptySel, load, mutate, redo, setUi, subscribe, ui, undo } from './store';
 import { renderSteps, renderToolbar } from './toolbar';
 
 function need<T extends Element>(selector: string): T {
@@ -51,7 +51,7 @@ function render(): void {
 
 nameInput.addEventListener('input', () => {
   const map = activeMap();
-  if (map) mutate(() => (map.name = nameInput.value));
+  if (map) mutate(() => (map.name = nameInput.value), 'name');
 });
 nameInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' || e.key === 'Escape') nameInput.blur();
@@ -60,7 +60,11 @@ nameInput.addEventListener('keydown', (e) => {
 document.addEventListener('keydown', (e) => {
   const target = e.target;
   if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
-  if (e.key === 'Delete' || e.key === 'Backspace') {
+  if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z' || e.key === 'y')) {
+    e.preventDefault();
+    if (e.shiftKey || e.key === 'y') redo();
+    else undo();
+  } else if (e.key === 'Delete' || e.key === 'Backspace') {
     e.preventDefault();
     deleteSelection();
   } else if (e.key === 'Escape') {

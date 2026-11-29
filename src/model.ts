@@ -5,6 +5,14 @@ export interface Pos {
 export interface Point extends Pos {
   id: string;
   label: string;
+  kind?: 'anchor';
+  inertia?: boolean;
+  /** Label offset from the point, in map units. Absent = the default position. */
+  labelAt?: Pos;
+  /** Step in which the point first appears. Absent = it is on the original map. */
+  bornStepId?: string;
+  /** Step from which the point is gone. */
+  goneStepId?: string;
 }
 export interface Link {
   id: string;
@@ -59,6 +67,26 @@ export function positionAt(map: WMap, point: Point, stepIdx: number): Pos {
   return pos;
 }
 
+const stepNumber = (map: WMap, stepId: string | undefined): number =>
+  stepId ? map.steps.findIndex((s) => s.id === stepId) + 1 : 0;
+
+/** Index of the step in which a point is removed, or Infinity if it never is. */
+export function goneAt(map: WMap, point: Point): number {
+  return stepNumber(map, point.goneStepId) || Infinity;
+}
+
+export function visibleAt(map: WMap, point: Point, stepIdx: number): boolean {
+  return stepNumber(map, point.bornStepId) <= stepIdx && stepIdx < goneAt(map, point);
+}
+
+export function pointsAt(map: WMap, stepIdx: number): Point[] {
+  return map.points.filter((p) => visibleAt(map, p, stepIdx));
+}
+
+export function isNewAt(map: WMap, point: Point, stepIdx: number): boolean {
+  return stepIdx > 0 && stepNumber(map, point.bornStepId) === stepIdx;
+}
+
 export function defaultStepLabel(stepIdx: number): string {
   return stepIdx === 0 ? 'Original' : `Step ${stepIdx}`;
 }
@@ -85,7 +113,27 @@ export function notesAt(map: WMap, stepIdx: number): Note[] {
 
 export function removeStep(map: WMap, stepIdx: number): void {
   const [removed] = map.steps.splice(stepIdx - 1, 1);
-  if (removed) map.notes = map.notes.filter((n) => n.stepId !== removed.id);
+  if (!removed) return;
+  map.notes = map.notes.filter((n) => n.stepId !== removed.id);
+  // Points the step introduced go with it; points it removed come back.
+  for (const p of map.points.filter((point) => point.bornStepId === removed.id)) removePoint(map, p.id);
+  for (const p of map.points) if (p.goneStepId === removed.id) delete p.goneStepId;
+}
+
+/**
+ * Deleting on the original map, or in the step that introduced the point, removes it
+ * everywhere. Deleting in a later step only removes it from that step onward.
+ */
+export function removePointAt(map: WMap, id: string, stepIdx: number): void {
+  const point = map.points.find((p) => p.id === id);
+  const step = map.steps[stepIdx - 1];
+  if (!point) return;
+  if (!step || point.bornStepId === step.id) {
+    removePoint(map, id);
+    return;
+  }
+  point.goneStepId = step.id;
+  for (const later of map.steps.slice(stepIdx - 1)) delete later.moves[id];
 }
 
 export function removePoint(map: WMap, id: string): void {

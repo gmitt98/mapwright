@@ -1,4 +1,6 @@
-import { clamp01, convexHull, notesAt, positionAt, type Pos, type WMap } from './model';
+import {
+  clamp01, convexHull, goneAt, isNewAt, notesAt, pointsAt, positionAt, type Point, type Pos, type WMap,
+} from './model';
 import type { Selection } from './store';
 
 // All styling is done with SVG attributes (no CSS classes) so a map serialises
@@ -137,12 +139,38 @@ function evolveArrow(from: Pos, to: Pos): SVGGElement {
   return g;
 }
 
+/** Where a point's label sits relative to the point. Anchors default to centred above. */
+export function labelOffset(p: Point): Pos {
+  if (p.labelAt) return p.labelAt;
+  if (p.kind === 'anchor') return { x: 0, y: -12 };
+  // Clear of the inertia bar when there is one.
+  return { x: LABEL_DX + (p.inertia ? 12 : 0), y: LABEL_DY };
+}
+
+function removedGhost(p: Point, px: Pos): SVGGElement {
+  const g = svgEl('g', { opacity: 0.55 });
+  g.append(
+    svgEl('circle', {
+      cx: px.x, cy: px.y, r: R, fill: '#fff', stroke: EVOLVE, 'stroke-width': 1.5, 'stroke-dasharray': '3 2',
+      'data-point': p.id,
+    }),
+  );
+  g.append(svgEl('path', { d: `M${px.x - 4} ${px.y - 4} l8 8 m0 -8 l-8 8`, stroke: EVOLVE, 'stroke-width': 1.5 }));
+  const off = labelOffset(p);
+  g.append(
+    label(px.x + off.x, px.y + off.y, p.label, {
+      fill: EVOLVE, 'text-decoration': 'line-through', 'pointer-events': 'none',
+    }),
+  );
+  return g;
+}
+
 /** Draws one map at one step into a W x H group. */
 export function buildMap(map: WMap, stepIdx: number, opts: RenderOpts = {}): SVGGElement {
   const root = axes(opts.title);
   const sel = opts.sel;
   const at = new Map<string, Pos>();
-  for (const p of map.points) at.set(p.id, toPx(positionAt(map, p, stepIdx)));
+  for (const p of pointsAt(map, stepIdx)) at.set(p.id, toPx(positionAt(map, p, stepIdx)));
 
   for (const group of map.groups) {
     const pts = group.pointIds.map((id) => at.get(id)).filter((p): p is Pos => !!p);
@@ -175,19 +203,36 @@ export function buildMap(map: WMap, stepIdx: number, opts: RenderOpts = {}): SVG
 
   const moves = stepIdx > 0 ? map.steps[stepIdx - 1]?.moves ?? {} : {};
   for (const p of map.points) {
-    if (moves[p.id]) root.append(evolveArrow(toPx(positionAt(map, p, stepIdx - 1)), at.get(p.id)!));
+    const to = at.get(p.id);
+    if (moves[p.id] && to) root.append(evolveArrow(toPx(positionAt(map, p, stepIdx - 1)), to));
   }
 
   for (const p of map.points) {
-    const px = at.get(p.id)!;
+    const px = at.get(p.id);
+    if (!px) {
+      // Removed in this step: left as a struck-through ghost so the change is visible.
+      if (stepIdx > 0 && goneAt(map, p) === stepIdx) root.append(removedGhost(p, toPx(positionAt(map, p, stepIdx))));
+      continue;
+    }
     const selected = sel?.points.includes(p.id) || opts.connectFrom === p.id;
+    const ink = isNewAt(map, p, stepIdx) ? EVOLVE : INK;
+    const anchor = p.kind === 'anchor';
     root.append(
       svgEl('circle', {
-        cx: px.x, cy: px.y, r: R, fill: '#fff',
-        stroke: selected ? ACCENT : INK, 'stroke-width': selected ? 3 : 1.5, 'data-point': p.id,
+        cx: px.x, cy: px.y, r: R, fill: '#fff', 'fill-opacity': anchor ? 0 : 1,
+        stroke: selected ? ACCENT : ink, 'stroke-opacity': anchor && !selected ? 0 : 1,
+        'stroke-width': selected ? 3 : 1.5, 'data-point': p.id,
       }),
     );
-    root.append(label(px.x + LABEL_DX, px.y + LABEL_DY, p.label, { 'data-label': p.id }));
+    if (p.inertia) root.append(svgEl('rect', { x: px.x + R + 9, y: px.y - 11, width: 5, height: 22, fill: ink }));
+    const off = labelOffset(p);
+    root.append(
+      label(px.x + off.x, px.y + off.y, p.label, {
+        'data-label': p.id, fill: ink,
+        ...(anchor ? { 'font-weight': 'bold' } : {}),
+        ...(anchor && !p.labelAt ? { 'text-anchor': 'middle' } : {}),
+      }),
+    );
   }
 
   for (const note of notesAt(map, stepIdx)) {

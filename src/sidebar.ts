@@ -54,5 +54,12 @@ export function renderSidebar(el: HTMLElement): void {
     }),
     h('button', { textContent: 'Import JSON', onclick: () => picker.click() }),
     picker,
+    h(
+      'p',
+      { className: 'credit' },
+      'Wardley Mapping courtesy of ',
+      h('a', { href: 'https://medium.com/wardleymaps', target: '_blank', rel: 'noopener', textContent: 'Simon Wardley' }),
+      ', CC BY-SA 4.0',
+    ),
   );
 }
