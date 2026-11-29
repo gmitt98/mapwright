@@ -8,6 +8,7 @@ Draw Wardley maps in the browser and evolve them step by step.
 
 - Add components, label them, and connect them.
 - Group components under a labelled, coloured background.
+- Put free-text notes anywhere on the map. A note belongs to the step it was added on.
 - Add evolution steps: in each step, move the components that evolve together. The
   previous position stays as a ghost with a red arrow to the new one.
 - Flip between the original map and any step, or show a step beside the original.
@@ -23,7 +24,10 @@ and they do not sync between browsers or devices. Use Export JSON for a backup.
 | Action | How |
 | --- | --- |
 | Add a point | Double-click the canvas, or **Add point** then click |
-| Rename | Select a point or group and edit **Label** (double-click a point to jump there) |
+| Rename a point | Double-click its name on the map |
+| Rename a group | Select it and edit **Label** |
+| Rename a step | Double-click its tab |
+| Add a note | **Add note**, click the map, type. Shift+Enter adds a line. Double-click to edit |
 | Move | Drag. Inside a step, a drag records an evolution move |
 | Connect | **Connect**, click the first point, then the second |
 | Select several | Shift-click, or drag a box on empty canvas |

@@ -8,12 +8,13 @@ let lastKey = '';
 export function deleteSelection(): void {
   const map = activeMap();
   if (!map) return;
-  const { points, link, group } = ui.sel;
-  if (points.length === 0 && !link && !group) return;
+  const { points, link, group, note } = ui.sel;
+  if (points.length === 0 && !link && !group && !note) return;
   mutate(() => {
     for (const id of points) removePoint(map, id);
     if (link) map.links = map.links.filter((l) => l.id !== link);
     if (group) map.groups = map.groups.filter((g) => g.id !== group);
+    if (note) map.notes = map.notes.filter((n) => n.id !== note);
     ui.sel = emptySel();
   });
 }
@@ -65,7 +66,7 @@ function pointsPanel(map: WMap, ids: string[], moved: string[]): HTMLElement[] {
         mutate(() => {
           const color = GROUP_COLORS[map.groups.length % GROUP_COLORS.length];
           map.groups.push({ id, label: 'Group', color, pointIds: [...ids] });
-          ui.sel = { points: [], link: null, group: id };
+          ui.sel = { ...emptySel(), group: id };
         });
         focusLabel();
       },
@@ -74,7 +75,7 @@ function pointsPanel(map: WMap, ids: string[], moved: string[]): HTMLElement[] {
   if (moved.length > 0) {
     out.push(
       h('button', {
-        textContent: `Undo move in ${stepLabel(ui.step)}`,
+        textContent: `Undo move in ${stepLabel(map, ui.step)}`,
         onclick: () =>
           mutate(() => {
             for (const id of moved) delete map.steps[ui.step - 1].moves[id];
@@ -93,16 +94,16 @@ export function renderInspector(el: HTMLElement): void {
   const moves = map.steps[step - 1]?.moves ?? {};
   const moved = sel.points.filter((id) => moves[id]);
   // Rebuild only when the selection changes, so typing in a field keeps focus.
-  const key = [map.id, step, sel.points.join(','), sel.link, sel.group, moved.length].join('|');
+  const key = [map.id, step, sel.points.join(','), sel.link, sel.group, sel.note, moved.length].join('|');
   if (key === lastKey) return;
   lastKey = key;
 
   const group = map.groups.find((g) => g.id === sel.group);
   if (group) {
     el.replaceChildren(...groupPanel(group));
-  } else if (sel.link) {
+  } else if (sel.link || sel.note) {
     el.replaceChildren(
-      h('h2', { textContent: 'Link' }),
+      h('h2', { textContent: sel.link ? 'Link' : 'Note' }),
       h('button', { textContent: 'Delete', className: 'danger', onclick: deleteSelection }),
     );
   } else if (sel.points.length > 0) {

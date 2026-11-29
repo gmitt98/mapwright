@@ -1,12 +1,13 @@
-import { isMap, newMap, uid, type WMap } from './model';
+import { adoptMaps, newMap, uid, type WMap } from './model';
 
 const KEY = 'mapwright.v1';
 
-export type Mode = 'select' | 'add' | 'connect';
+export type Mode = 'select' | 'add' | 'connect' | 'note';
 export interface Selection {
   points: string[];
   link: string | null;
   group: string | null;
+  note: string | null;
 }
 export interface Ui {
   mode: Mode;
@@ -26,11 +27,11 @@ export const ui: Ui = {
   mode: 'select',
   step: 0,
   compare: false,
-  sel: { points: [], link: null, group: null },
+  sel: { points: [], link: null, group: null, note: null },
   connectFrom: null,
 };
 
-export const emptySel = (): Selection => ({ points: [], link: null, group: null });
+export const emptySel = (): Selection => ({ points: [], link: null, group: null, note: null });
 
 const listeners: Array<() => void> = [];
 export function subscribe(fn: () => void): void {
@@ -76,7 +77,7 @@ export function load(): void {
     const parsed: unknown = raw ? JSON.parse(raw) : null;
     if (parsed && typeof parsed === 'object') {
       const p = parsed as Partial<Persisted>;
-      if (Array.isArray(p.maps)) state.maps = p.maps.filter(isMap);
+      if (Array.isArray(p.maps)) state.maps = adoptMaps(p.maps);
       if (typeof p.activeId === 'string') state.activeId = p.activeId;
     }
   } catch {
@@ -118,7 +119,7 @@ export function importJson(text: string): number {
   const parsed: unknown = JSON.parse(text);
   const list: unknown =
     parsed && typeof parsed === 'object' && 'maps' in parsed ? (parsed as { maps: unknown }).maps : parsed;
-  const maps = (Array.isArray(list) ? list : [list]).filter(isMap);
+  const maps = adoptMaps(Array.isArray(list) ? list : [list]);
   for (const m of maps) {
     if (state.maps.some((existing) => existing.id === m.id)) m.id = uid();
     state.maps.push(m);

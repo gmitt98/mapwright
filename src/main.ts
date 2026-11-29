@@ -35,12 +35,12 @@ function render(): void {
   if (document.activeElement !== nameInput) nameInput.value = map.name;
   canvas.dataset.mode = ui.mode;
   svgCompare.style.display = comparing ? '' : 'none';
-  svgCompare.replaceChildren(...(comparing ? [buildMap(map, 0, { title: stepLabel(0) })] : []));
+  svgCompare.replaceChildren(...(comparing ? [buildMap(map, 0, { title: stepLabel(map, 0) })] : []));
   svgMain.replaceChildren(
     buildMap(map, ui.step, {
       sel: ui.sel,
       connectFrom: ui.connectFrom,
-      title: comparing ? stepLabel(ui.step) : undefined,
+      title: comparing ? stepLabel(map, ui.step) : undefined,
     }),
   );
   renderSidebar(sidebar);

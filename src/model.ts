@@ -20,7 +20,14 @@ export interface Group {
 /** One evolution step: the set of points moved together, with their new positions. */
 export interface Step {
   id: string;
+  name?: string;
   moves: Record<string, Pos>;
+}
+/** Free text on the map. Belongs to one step (null = the original map) and shows only there. */
+export interface Note extends Pos {
+  id: string;
+  text: string;
+  stepId: string | null;
 }
 export interface WMap {
   id: string;
@@ -29,6 +36,8 @@ export interface WMap {
   links: Link[];
   groups: Group[];
   steps: Step[];
+  notes: Note[];
+  baseName?: string;
 }
 
 export const GROUP_COLORS = ['#f6c453', '#8fd3f4', '#a8e6a1', '#f4a6a6', '#cdb4f6', '#c8c8c8'];
@@ -37,7 +46,7 @@ export const uid = (): string => Math.random().toString(36).slice(2, 10);
 export const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
 
 export function newMap(name: string): WMap {
-  return { id: uid(), name, points: [], links: [], groups: [], steps: [] };
+  return { id: uid(), name, points: [], links: [], groups: [], steps: [], notes: [] };
 }
 
 /** Step index 0 is the original map; index k is the map after k evolution steps. */
@@ -50,8 +59,33 @@ export function positionAt(map: WMap, point: Point, stepIdx: number): Pos {
   return pos;
 }
 
-export function stepLabel(stepIdx: number): string {
+export function defaultStepLabel(stepIdx: number): string {
   return stepIdx === 0 ? 'Original' : `Step ${stepIdx}`;
+}
+
+export function stepLabel(map: WMap, stepIdx: number): string {
+  const name = stepIdx === 0 ? map.baseName : map.steps[stepIdx - 1]?.name;
+  return name || defaultStepLabel(stepIdx);
+}
+
+export function renameStep(map: WMap, stepIdx: number, name: string): void {
+  const value = name && name !== defaultStepLabel(stepIdx) ? name : undefined;
+  if (stepIdx === 0) map.baseName = value;
+  else if (map.steps[stepIdx - 1]) map.steps[stepIdx - 1].name = value;
+}
+
+export function stepIdAt(map: WMap, stepIdx: number): string | null {
+  return map.steps[stepIdx - 1]?.id ?? null;
+}
+
+export function notesAt(map: WMap, stepIdx: number): Note[] {
+  const stepId = stepIdAt(map, stepIdx);
+  return map.notes.filter((n) => n.stepId === stepId);
+}
+
+export function removeStep(map: WMap, stepIdx: number): void {
+  const [removed] = map.steps.splice(stepIdx - 1, 1);
+  if (removed) map.notes = map.notes.filter((n) => n.stepId !== removed.id);
 }
 
 export function removePoint(map: WMap, id: string): void {
@@ -82,8 +116,19 @@ export function convexHull(pts: Pos[]): Pos[] {
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isPos = (v: unknown): v is Pos => isObj(v) && typeof v.x === 'number' && typeof v.y === 'number';
 
-/** Structural check for data read from localStorage or an imported file. */
-export function isMap(v: unknown): v is WMap {
+/** Keeps the valid maps from stored or imported data, filling in fields older saves lack. */
+export function adoptMaps(list: unknown[]): WMap[] {
+  const maps = list.filter(isMap);
+  for (const m of maps) {
+    const notes: unknown = m.notes;
+    m.notes = Array.isArray(notes)
+      ? notes.filter((n): n is Note => isObj(n) && isPos(n) && typeof n.text === 'string' && typeof n.id === 'string')
+      : [];
+  }
+  return maps;
+}
+
+function isMap(v: unknown): v is WMap {
   if (!isObj(v) || typeof v.id !== 'string' || typeof v.name !== 'string') return false;
   const { points, links, groups, steps } = v;
   if (!Array.isArray(points) || !Array.isArray(links) || !Array.isArray(groups) || !Array.isArray(steps)) {

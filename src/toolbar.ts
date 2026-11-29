@@ -1,13 +1,30 @@
 import { h } from './dom';
 import { saveImage } from './exportImage';
-import { stepLabel, uid } from './model';
+import { editInline } from './inlineEdit';
+import { removeStep, renameStep, stepLabel, uid, type WMap } from './model';
 import { activeMap, emptySel, mutate, setUi, ui, type Mode } from './store';
 
 const MODES: Array<[Mode, string]> = [
   ['select', 'Select'],
   ['add', 'Add point'],
   ['connect', 'Connect'],
+  ['note', 'Add note'],
 ];
+
+// Tabs are rebuilt on every click, so double-clicks are detected by hand.
+let lastTab = { idx: -1, time: 0 };
+
+function editStepName(el: HTMLElement, map: WMap, idx: number): void {
+  const rect = el.querySelector(`[data-step="${idx}"]`)?.getBoundingClientRect();
+  if (!rect) return;
+  editInline({
+    left: rect.left,
+    top: rect.top,
+    fontPx: 14,
+    value: stepLabel(map, idx),
+    onCommit: (value) => mutate(() => renameStep(map, idx, value)),
+  });
+}
 
 export function renderToolbar(el: HTMLElement): void {
   const map = activeMap();
@@ -30,10 +47,18 @@ export function renderSteps(el: HTMLElement): void {
   if (!map) return;
   const tabs = Array.from({ length: map.steps.length + 1 }, (_, i) => {
     const tab = h('button', {
-      textContent: stepLabel(i),
+      textContent: stepLabel(map, i),
+      title: 'Double-click to rename',
       className: ui.step === i ? 'tab active' : 'tab',
-      onclick: () => setUi({ step: i, sel: emptySel(), connectFrom: null }),
+      onclick: () => {
+        const now = performance.now();
+        const isDouble = lastTab.idx === i && now - lastTab.time < 400;
+        lastTab = { idx: i, time: isDouble ? 0 : now };
+        setUi({ step: i, sel: emptySel(), connectFrom: null });
+        if (isDouble) editStepName(el, map, i);
+      },
     });
+    tab.dataset.step = String(i);
     if (i > 0 && ui.step === i) {
       tab.append(
         h('span', {
@@ -42,9 +67,9 @@ export function renderSteps(el: HTMLElement): void {
           title: 'Delete step',
           onclick: (e) => {
             e.stopPropagation();
-            if (!confirm(`Delete ${stepLabel(i)}?`)) return;
+            if (!confirm(`Delete ${stepLabel(map, i)}?`)) return;
             mutate(() => {
-              map.steps.splice(i - 1, 1);
+              removeStep(map, i);
               ui.step = i - 1;
               ui.sel = emptySel();
             });

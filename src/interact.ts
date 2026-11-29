@@ -1,10 +1,11 @@
-import { focusLabel } from './dom';
-import { positionAt, uid, type Pos, type WMap } from './model';
-import { fromPx, svgEl, toPx } from './render';
-import { activeMap, mutate, save, setUi, touch, ui } from './store';
+import { editInline } from './inlineEdit';
+import { positionAt, stepIdAt, uid, type Note, type Point, type Pos, type WMap } from './model';
+import { FONT_SIZE, fromPx, LABEL_DX, LABEL_DY, svgEl, toPx } from './render';
+import { activeMap, emptySel, mutate, save, setUi, touch, ui } from './store';
 
 type Drag =
   | { kind: 'points'; start: Pos; origin: Map<string, Pos>; moved: boolean }
+  | { kind: 'note'; start: Pos; note: Note; origin: Pos; moved: boolean }
   | { kind: 'marquee'; start: Pos; rect: SVGRectElement; keep: string[] };
 
 function svgPoint(svg: SVGSVGElement, e: MouseEvent): Pos {
@@ -17,6 +18,50 @@ function svgPoint(svg: SVGSVGElement, e: MouseEvent): Pos {
 const dataId = (target: Element, name: string): string | null =>
   target.closest(`[data-${name}]`)?.getAttribute(`data-${name}`) ?? null;
 
+/** Opens a text box whose first text baseline starts at the given map coordinate. */
+function editAt(
+  svg: SVGSVGElement,
+  baseline: Pos,
+  value: string,
+  multiline: boolean,
+  onCommit: (value: string) => void,
+): void {
+  const ctm = svg.getScreenCTM();
+  if (!ctm) return;
+  const at = new DOMPoint(baseline.x, baseline.y).matrixTransform(ctm);
+  const fontPx = Math.max(12, FONT_SIZE * ctm.a);
+  editInline({ left: at.x - 4, top: at.y - fontPx - 3, fontPx, value, multiline, onCommit });
+}
+
+function editPointLabel(svg: SVGSVGElement, map: WMap, point: Point): void {
+  const px = toPx(positionAt(map, point, ui.step));
+  editAt(svg, { x: px.x + LABEL_DX, y: px.y + LABEL_DY }, point.label, false, (value) =>
+    mutate(() => (point.label = value)),
+  );
+}
+
+function editNote(svg: SVGSVGElement, map: WMap, note: Note): void {
+  editAt(svg, toPx(note), note.text, true, (value) =>
+    mutate(() => {
+      if (value) note.text = value;
+      else map.notes = map.notes.filter((n) => n.id !== note.id);
+    }),
+  );
+}
+
+function addNote(svg: SVGSVGElement, map: WMap, px: Pos): void {
+  const stepId = stepIdAt(map, ui.step);
+  setUi({ mode: 'select', sel: emptySel() });
+  editAt(svg, px, '', true, (text) => {
+    if (!text) return;
+    const id = uid();
+    mutate(() => {
+      map.notes.push({ id, text, stepId, ...fromPx(px) });
+      ui.sel = { ...emptySel(), note: id };
+    });
+  });
+}
+
 /** In the original map this edits the point itself; in a step it records an evolution move. */
 function setPosition(map: WMap, id: string, pos: Pos): void {
   const step = map.steps[ui.step - 1];
@@ -28,14 +73,14 @@ function setPosition(map: WMap, id: string, pos: Pos): void {
   if (point) Object.assign(point, pos);
 }
 
-function addPoint(map: WMap, px: Pos): void {
-  const id = uid();
+function addPoint(svg: SVGSVGElement, map: WMap, px: Pos): void {
+  const point: Point = { id: uid(), label: 'New component', ...fromPx(px) };
   mutate(() => {
-    map.points.push({ id, label: 'New component', ...fromPx(px) });
-    ui.sel = { points: [id], link: null, group: null };
+    map.points.push(point);
+    ui.sel = { ...emptySel(), points: [point.id] };
     ui.mode = 'select';
   });
-  focusLabel();
+  editPointLabel(svg, map, point);
 }
 
 function connect(map: WMap, id: string): void {
@@ -63,7 +108,7 @@ export function attachInteractions(svg: SVGSVGElement): void {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     const target = e.target as Element;
     const px = svgPoint(svg, e);
-    const pointId = dataId(target, 'point');
+    const pointId = dataId(target, 'point') ?? dataId(target, 'label');
     // Detected by hand: the canvas is redrawn on every press, which defeats native dblclick.
     const isDouble =
       e.timeStamp - lastDown.time < 400 && Math.hypot(e.clientX - lastDown.x, e.clientY - lastDown.y) < 6;
@@ -81,9 +126,10 @@ export function attachInteractions(svg: SVGSVGElement): void {
       } else if (!points.includes(pointId)) {
         points = [pointId];
       }
-      setUi({ sel: { points, link: null, group: null } });
-      if (isDouble) {
-        focusLabel();
+      setUi({ sel: { ...emptySel(), points } });
+      const point = map.points.find((p) => p.id === pointId);
+      if (isDouble && point) {
+        editPointLabel(svg, map, point);
         return;
       }
       const origin = new Map<string, Pos>();
@@ -94,22 +140,37 @@ export function attachInteractions(svg: SVGSVGElement): void {
       svg.setPointerCapture(e.pointerId);
       return;
     }
+    const note = map.notes.find((n) => n.id === dataId(target, 'note'));
+    if (note) {
+      setUi({ mode: 'select', sel: { ...emptySel(), note: note.id } });
+      if (isDouble) {
+        editNote(svg, map, note);
+        return;
+      }
+      drag = { kind: 'note', start: px, note, origin: { x: note.x, y: note.y }, moved: false };
+      svg.setPointerCapture(e.pointerId);
+      return;
+    }
+    if (ui.mode === 'note') {
+      addNote(svg, map, px);
+      return;
+    }
     const linkId = dataId(target, 'link');
     if (ui.mode === 'add' || (isDouble && !linkId)) {
-      addPoint(map, px);
+      addPoint(svg, map, px);
       return;
     }
     if (linkId) {
-      setUi({ sel: { points: [], link: linkId, group: null } });
+      setUi({ sel: { ...emptySel(), link: linkId } });
       return;
     }
     const groupId = dataId(target, 'group');
     if (groupId && !e.shiftKey) {
-      setUi({ sel: { points: [], link: null, group: groupId } });
+      setUi({ sel: { ...emptySel(), group: groupId } });
       return;
     }
     const keep = e.shiftKey ? ui.sel.points : [];
-    setUi({ sel: { points: keep, link: null, group: null } });
+    setUi({ sel: { ...emptySel(), points: keep } });
     const rect = svgEl('rect', {
       x: px.x, y: px.y, width: 0, height: 0,
       fill: '#1a73e8', 'fill-opacity': 0.08, stroke: '#1a73e8', 'stroke-dasharray': '4 3',
@@ -134,12 +195,18 @@ export function attachInteractions(svg: SVGSVGElement): void {
     }
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
     drag.moved = true;
+    const shifted = (from: Pos): Pos => {
+      const o = toPx(from);
+      return fromPx({ x: o.x + dx, y: o.y + dy });
+    };
+    if (drag.kind === 'note') {
+      const { note, origin } = drag;
+      touch(() => Object.assign(note, shifted(origin)));
+      return;
+    }
     const origin = drag.origin;
     touch(() => {
-      for (const [id, from] of origin) {
-        const o = toPx(from);
-        setPosition(map, id, fromPx({ x: o.x + dx, y: o.y + dy }));
-      }
+      for (const [id, from] of origin) setPosition(map, id, shifted(from));
     });
   });
 
@@ -149,7 +216,7 @@ export function attachInteractions(svg: SVGSVGElement): void {
     drag = null;
     if (svg.hasPointerCapture(e.pointerId)) svg.releasePointerCapture(e.pointerId);
     if (!done || !map) return;
-    if (done.kind === 'points') {
+    if (done.kind !== 'marquee') {
       if (done.moved) save();
       return;
     }
@@ -162,7 +229,7 @@ export function attachInteractions(svg: SVGSVGElement): void {
         return at.x >= x0 && at.x <= x1 && at.y >= y0 && at.y <= y1;
       })
       .map((p) => p.id);
-    setUi({ sel: { points: [...new Set([...done.keep, ...hit])], link: null, group: null } });
+    setUi({ sel: { ...emptySel(), points: [...new Set([...done.keep, ...hit])] } });
   };
   svg.addEventListener('pointerup', finish);
   svg.addEventListener('pointercancel', finish);

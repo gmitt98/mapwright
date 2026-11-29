@@ -1,4 +1,4 @@
-import { clamp01, convexHull, positionAt, type Pos, type WMap } from './model';
+import { clamp01, convexHull, notesAt, positionAt, type Pos, type WMap } from './model';
 import type { Selection } from './store';
 
 // All styling is done with SVG attributes (no CSS classes) so a map serialises
@@ -11,6 +11,9 @@ const INK = '#111';
 const ACCENT = '#1a73e8';
 const EVOLVE = '#d62828';
 const R = 7;
+export const LABEL_DX = 11;
+export const LABEL_DY = -9;
+export const FONT_SIZE = 13;
 const STAGES: Array<[number, string]> = [
   [0, 'Genesis'],
   [0.175, 'Custom Built'],
@@ -48,7 +51,7 @@ export function fromPx(px: Pos): Pos {
 }
 
 const label = (x: number, y: number, text: string, extra: Attrs = {}) =>
-  svgEl('text', { x, y, 'font-family': FONT, 'font-size': 13, fill: INK, ...extra }, text);
+  svgEl('text', { x, y, 'font-family': FONT, 'font-size': FONT_SIZE, fill: INK, ...extra }, text);
 
 function axes(title?: string): SVGGElement {
   const g = svgEl('g');
@@ -184,7 +187,20 @@ export function buildMap(map: WMap, stepIdx: number, opts: RenderOpts = {}): SVG
         stroke: selected ? ACCENT : INK, 'stroke-width': selected ? 3 : 1.5, 'data-point': p.id,
       }),
     );
-    root.append(label(px.x + 11, px.y - 9, p.label, { 'pointer-events': 'none' }));
+    root.append(label(px.x + LABEL_DX, px.y + LABEL_DY, p.label, { 'data-label': p.id }));
+  }
+
+  for (const note of notesAt(map, stepIdx)) {
+    const px = toPx(note);
+    const text = label(px.x, px.y, '', {
+      'data-note': note.id,
+      'pointer-events': 'bounding-box',
+      fill: sel?.note === note.id ? ACCENT : '#333',
+    });
+    note.text.split('\n').forEach((line, i) => {
+      text.append(svgEl('tspan', { x: px.x, dy: i ? '1.25em' : 0 }, line || '\u00a0'));
+    });
+    root.append(text);
   }
   return root;
 }

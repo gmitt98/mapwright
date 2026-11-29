@@ -18,7 +18,7 @@ export function buildSheet(map: WMap): SVGSVGElement {
   });
   svg.append(svgEl('rect', { width: cols * W, height: rows * H, fill: '#fff' }));
   for (let i = 0; i < count; i++) {
-    const title = count > 1 ? `${map.name} · ${stepLabel(i)}` : map.name;
+    const title = count > 1 ? `${map.name} · ${stepLabel(map, i)}` : map.name;
     const panel = buildMap(map, i, { title });
     panel.setAttribute('transform', `translate(${(i % cols) * W} ${Math.floor(i / cols) * H})`);
     svg.append(panel);
