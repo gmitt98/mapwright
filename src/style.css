@@ -291,6 +291,13 @@ li .close {
   padding-right: 12px;
   font-weight: bold;
 }
+.dialog .about {
+  margin: 0;
+  font-size: 13px;
+}
+.dialog a {
+  color: #1a73e8;
+}
 .dialog .skipped {
   max-height: 110px;
   overflow-y: auto;

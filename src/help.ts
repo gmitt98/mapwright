@@ -34,6 +34,15 @@ const SECTIONS: Array<[string, Array<[string, string]>]> = [
   ],
 ];
 
+// Simon Wardley's own writing on mapping.
+const READING: Array<[string, string, string]> = [
+  ['The book', 'Wardley Maps, free on Medium', 'https://medium.com/wardleymaps'],
+  ['His blog', 'Bits or pieces?', 'https://blog.gardeviance.org/'],
+];
+
+const ABOUT =
+  "A Wardley map lays out what it takes to meet a user's need. Each component sits higher the more visible it is to the user, and further right the more evolved it is, from genesis to commodity. Simon Wardley created the technique.";
+
 export function openHelp(): void {
   openDialog(
     'Help',
@@ -41,5 +50,14 @@ export function openHelp(): void {
       h('h3', { textContent: title }),
       h('table', {}, ...rows.map(([what, how]) => h('tr', {}, h('td', { textContent: what }), h('td', { textContent: how })))),
     ]),
+    h('h3', { textContent: 'What is a Wardley map?' }),
+    h('p', { className: 'about', textContent: ABOUT }),
+    h(
+      'table',
+      {},
+      ...READING.map(([what, text, href]) =>
+        h('tr', {}, h('td', { textContent: what }), h('td', {}, h('a', { href, textContent: text, target: '_blank', rel: 'noopener' }))),
+      ),
+    ),
   );
 }

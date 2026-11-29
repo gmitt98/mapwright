@@ -4,6 +4,15 @@ Draw Wardley maps in the browser and evolve them step by step.
 
 **Use it:** https://gmitt98.github.io/mapwright/
 
+A Wardley map lays out what it takes to meet a user's need. Each
+component sits higher the more visible it is to the user, and further right
+the more evolved it is, from genesis to commodity. Simon Wardley
+created the technique.
+
+To learn it, read Simon Wardley's own writing: his book
+[Wardley Maps](https://medium.com/wardleymaps), free on Medium, and his blog
+[Bits or pieces?](https://blog.gardeviance.org/).
+
 ## What you can do
 
 - Add components, label them, and connect them.
