@@ -1,0 +1,190 @@
+import { clamp01, convexHull, positionAt, type Pos, type WMap } from './model';
+import type { Selection } from './store';
+
+// All styling is done with SVG attributes (no CSS classes) so a map serialises
+// to a standalone image unchanged.
+export const W = 1000;
+export const H = 700;
+const M = { l: 70, t: 44, r: 30, b: 70 };
+const FONT = 'Helvetica, Arial, sans-serif';
+const INK = '#111';
+const ACCENT = '#1a73e8';
+const EVOLVE = '#d62828';
+const R = 7;
+const STAGES: Array<[number, string]> = [
+  [0, 'Genesis'],
+  [0.175, 'Custom Built'],
+  [0.4, 'Product (+rental)'],
+  [0.7, 'Commodity (+utility)'],
+];
+
+export interface RenderOpts {
+  title?: string;
+  sel?: Selection;
+  connectFrom?: string | null;
+}
+
+type Attrs = Record<string, string | number>;
+
+export function svgEl<K extends keyof SVGElementTagNameMap>(
+  name: K,
+  attrs: Attrs = {},
+  text?: string,
+): SVGElementTagNameMap[K] {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+export function toPx(pos: Pos): Pos {
+  return { x: M.l + pos.x * (W - M.l - M.r), y: M.t + pos.y * (H - M.t - M.b) };
+}
+export function fromPx(px: Pos): Pos {
+  return {
+    x: clamp01((px.x - M.l) / (W - M.l - M.r)),
+    y: clamp01((px.y - M.t) / (H - M.t - M.b)),
+  };
+}
+
+const label = (x: number, y: number, text: string, extra: Attrs = {}) =>
+  svgEl('text', { x, y, 'font-family': FONT, 'font-size': 13, fill: INK, ...extra }, text);
+
+function axes(title?: string): SVGGElement {
+  const g = svgEl('g');
+  const left = M.l;
+  const right = W - M.r;
+  const top = M.t;
+  const bottom = H - M.b;
+  g.append(svgEl('rect', { x: 0, y: 0, width: W, height: H, fill: '#fff', 'data-bg': '1' }));
+  if (title) g.append(label(left, 26, title, { 'font-size': 16, 'font-weight': 'bold' }));
+  for (const [x, name] of STAGES) {
+    const px = toPx({ x, y: 0 }).x;
+    if (x > 0) {
+      g.append(
+        svgEl('line', { x1: px, y1: top, x2: px, y2: bottom, stroke: '#999', 'stroke-dasharray': '4 5' }),
+      );
+    }
+    g.append(label(px + 4, bottom + 20, name, { 'font-size': 12 }));
+  }
+  const line = { stroke: INK, 'stroke-width': 1.5 };
+  g.append(svgEl('line', { x1: left, y1: top, x2: left, y2: bottom, ...line }));
+  g.append(svgEl('line', { x1: left, y1: bottom, x2: right, y2: bottom, ...line }));
+  g.append(svgEl('path', { d: `M${right + 10} ${bottom} l-10 -5 v10 z`, fill: INK }));
+  g.append(label(right, bottom + 46, 'Evolution', { 'text-anchor': 'end', 'font-weight': 'bold' }));
+  const vertical = (y: number, text: string, extra: Attrs = {}) =>
+    label(0, 0, text, { transform: `translate(${left - 14} ${y}) rotate(-90)`, ...extra });
+  g.append(vertical((top + bottom) / 2, 'Value Chain', { 'text-anchor': 'middle', 'font-weight': 'bold' }));
+  g.append(vertical(top, 'Visible', { 'text-anchor': 'end', 'font-size': 12 }));
+  g.append(vertical(bottom, 'Invisible', { 'text-anchor': 'start', 'font-size': 12 }));
+  return g;
+}
+
+function groupShape(pts: Pos[], color: string, id: string, selected: boolean): SVGGElement {
+  const g = svgEl('g', { opacity: 0.38, 'data-group': id });
+  const pad = 58;
+  const hull = convexHull(pts);
+  const d = hull.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join(' ');
+  if (hull.length === 1) {
+    g.append(svgEl('circle', { cx: hull[0].x, cy: hull[0].y, r: pad / 2, fill: color }));
+  } else {
+    g.append(
+      svgEl('path', {
+        d: hull.length > 2 ? `${d} Z` : d,
+        fill: hull.length > 2 ? color : 'none',
+        stroke: color,
+        'stroke-width': pad,
+        'stroke-linejoin': 'round',
+        'stroke-linecap': 'round',
+      }),
+    );
+  }
+  if (selected) g.setAttribute('opacity', '0.6');
+  return g;
+}
+
+/** Red dashed arrow from a point's previous position to where this step moved it. */
+function evolveArrow(from: Pos, to: Pos): SVGGElement {
+  const g = svgEl('g');
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy);
+  g.append(
+    svgEl('circle', {
+      cx: from.x, cy: from.y, r: R, fill: '#fff', stroke: '#888', 'stroke-width': 1.5, 'stroke-dasharray': '3 2',
+    }),
+  );
+  if (len < R * 2 + 12) return g;
+  const ux = dx / len;
+  const uy = dy / len;
+  const tip = { x: to.x - ux * (R + 2), y: to.y - uy * (R + 2) };
+  const base = { x: tip.x - ux * 10, y: tip.y - uy * 10 };
+  g.append(
+    svgEl('line', {
+      x1: from.x + ux * R, y1: from.y + uy * R, x2: base.x, y2: base.y,
+      stroke: EVOLVE, 'stroke-width': 1.5, 'stroke-dasharray': '6 4',
+    }),
+  );
+  g.append(
+    svgEl('path', {
+      d: `M${tip.x} ${tip.y} L${base.x - uy * 5} ${base.y + ux * 5} L${base.x + uy * 5} ${base.y - ux * 5} Z`,
+      fill: EVOLVE,
+    }),
+  );
+  return g;
+}
+
+/** Draws one map at one step into a W x H group. */
+export function buildMap(map: WMap, stepIdx: number, opts: RenderOpts = {}): SVGGElement {
+  const root = axes(opts.title);
+  const sel = opts.sel;
+  const at = new Map<string, Pos>();
+  for (const p of map.points) at.set(p.id, toPx(positionAt(map, p, stepIdx)));
+
+  for (const group of map.groups) {
+    const pts = group.pointIds.map((id) => at.get(id)).filter((p): p is Pos => !!p);
+    if (pts.length === 0) continue;
+    root.append(groupShape(pts, group.color, group.id, sel?.group === group.id));
+    if (group.label) {
+      const top = pts.reduce((a, b) => (b.y < a.y ? b : a));
+      root.append(
+        label(top.x, top.y - 36, group.label, {
+          'text-anchor': 'middle', 'font-weight': 'bold', 'font-size': 12, 'pointer-events': 'none',
+        }),
+      );
+    }
+  }
+
+  for (const link of map.links) {
+    const a = at.get(link.from);
+    const b = at.get(link.to);
+    if (!a || !b) continue;
+    const selected = sel?.link === link.id;
+    const coords = { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+    root.append(
+      svgEl('line', { ...coords, stroke: selected ? ACCENT : INK, 'stroke-width': selected ? 2.5 : 1.2 }),
+    );
+    // Wide invisible line so thin links are easy to click.
+    root.append(
+      svgEl('line', { ...coords, stroke: '#000', 'stroke-opacity': 0, 'stroke-width': 12, 'data-link': link.id }),
+    );
+  }
+
+  const moves = stepIdx > 0 ? map.steps[stepIdx - 1]?.moves ?? {} : {};
+  for (const p of map.points) {
+    if (moves[p.id]) root.append(evolveArrow(toPx(positionAt(map, p, stepIdx - 1)), at.get(p.id)!));
+  }
+
+  for (const p of map.points) {
+    const px = at.get(p.id)!;
+    const selected = sel?.points.includes(p.id) || opts.connectFrom === p.id;
+    root.append(
+      svgEl('circle', {
+        cx: px.x, cy: px.y, r: R, fill: '#fff',
+        stroke: selected ? ACCENT : INK, 'stroke-width': selected ? 3 : 1.5, 'data-point': p.id,
+      }),
+    );
+    root.append(label(px.x + 11, px.y - 9, p.label, { 'pointer-events': 'none' }));
+  }
+  return root;
+}

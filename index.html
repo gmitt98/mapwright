@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mapwright</title>
+  </head>
+  <body>
+    <div id="app">
+      <aside id="sidebar"></aside>
+      <main>
+        <header>
+          <input id="map-name" type="text" aria-label="Map name" spellcheck="false" />
+          <div id="toolbar"></div>
+        </header>
+        <nav id="steps"></nav>
+        <div id="canvas">
+          <svg id="svg-compare" xmlns="http://www.w3.org/2000/svg"></svg>
+          <svg id="svg-main" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+      </main>
+      <aside id="inspector"></aside>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
