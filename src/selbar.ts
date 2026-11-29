@@ -2,7 +2,7 @@
 import { focusLabel, h } from './dom';
 import { editNote, editPointLabel } from './interact';
 import {
-  GROUP_COLORS, goneAt, positionAt, removePointAt, stepLabel, uid, visibleAt, type Group, type Point, type Pos, type WMap,
+  GROUP_COLORS, goneAt, NOTE_BG_COLORS, NOTE_TEXT_COLORS, positionAt, removePointAt, stepLabel, uid, visibleAt, type Group, type Note, type Point, type Pos, type WMap,
 } from './model';
 import { toast } from './popups';
 import { labelStart, toPx } from './render';
@@ -47,6 +47,38 @@ function groupBar(group: Group): HTMLElement[] {
     return swatch;
   });
   return [label, ...swatches, sep(), btn('Ungroup', deleteSelection)];
+}
+
+function noteBar(svg: SVGSVGElement, map: WMap, note: Note): HTMLElement[] {
+  // `show` is the colour drawn on the swatch; `value` is what gets stored (absent = default).
+  const swatch = (
+    show: string | undefined,
+    value: string | undefined,
+    current: string | undefined,
+    set: (c: string | undefined) => void,
+  ) => {
+    const el = h('button', {
+      className: `swatch${value === current ? ' on' : ''}${show ? '' : ' none'}`,
+      title: show ?? 'None',
+    });
+    if (show) el.style.background = show;
+    el.onclick = () => mutate(() => set(value));
+    return el;
+  };
+  const caption = (text: string) => h('span', { className: 'muted', textContent: text });
+  return [
+    btn('Edit', () => editNote(svg, map, note)),
+    sep(),
+    caption('Text'),
+    ...NOTE_TEXT_COLORS.map((c, i) =>
+      swatch(c, i === 0 ? undefined : c, note.color, (v) => (v ? (note.color = v) : delete note.color)),
+    ),
+    sep(),
+    caption('Fill'),
+    ...[undefined, ...NOTE_BG_COLORS].map((c) => swatch(c, c, note.bg, (v) => (v ? (note.bg = v) : delete note.bg))),
+    sep(),
+    btn('Delete', deleteSelection, 'danger'),
+  ];
 }
 
 function pointsBar(svg: SVGSVGElement, map: WMap, points: Point[]): HTMLElement[] {
@@ -131,12 +163,12 @@ export function renderSelbar(el: HTMLElement, svg: SVGSVGElement, canvas: HTMLEl
   const flags = points.map(
     (p) => `${p.kind ?? ''}${p.inertia ? 'i' : ''}${p.labelAt ? 'l' : ''}${p.goneStepId ?? ''}${moves[p.id] ? 'm' : ''}`,
   );
-  const key = [map.id, revision, step, sel.points.join(','), sel.link, sel.group, sel.note, group?.color, flags.join(',')].join('|');
+  const key = [map.id, revision, step, sel.points.join(','), sel.link, sel.group, sel.note, group?.color, note?.color, note?.bg, flags.join(',')].join('|');
   if (key !== lastKey) {
     lastKey = key;
     if (group) el.replaceChildren(...groupBar(group));
     else if (points.length) el.replaceChildren(...pointsBar(svg, map, points));
-    else if (note) el.replaceChildren(btn('Edit', () => editNote(svg, map, note)), sep(), btn('Delete', deleteSelection, 'danger'));
+    else if (note) el.replaceChildren(...noteBar(svg, map, note));
     else el.replaceChildren(btn('Delete', deleteSelection, 'danger'));
   }
   // Sit above the selection, or below it when there is no room, and stay inside the canvas.

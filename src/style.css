@@ -332,6 +332,9 @@ header {
   border: 1px solid rgba(0, 0, 0, 0.2);
   border-radius: 50%;
 }
+.float .swatch.none {
+  background: linear-gradient(to top right, #fff 45%, #d62828 46%, #d62828 54%, #fff 55%);
+}
 .float .swatch.on {
   outline: 2px solid #1a73e8;
   outline-offset: 1px;

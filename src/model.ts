@@ -36,6 +36,10 @@ export interface Note extends Pos {
   id: string;
   text: string;
   stepId: string | null;
+  /** Text colour. Absent = the default dark grey. */
+  color?: string;
+  /** Background colour. Absent = none. */
+  bg?: string;
 }
 export interface WMap {
   id: string;
@@ -48,6 +52,8 @@ export interface WMap {
   baseName?: string;
 }
 
+export const NOTE_TEXT_COLORS = ['#333333', '#d62828', '#1a73e8', '#2e7d32', '#ffffff'];
+export const NOTE_BG_COLORS = ['#fff3b0', '#d6ecfa', '#dff3dc', '#fbdada', '#eeeeee', '#222222'];
 export const GROUP_COLORS = ['#f6c453', '#8fd3f4', '#a8e6a1', '#f4a6a6', '#cdb4f6', '#c8c8c8'];
 
 export const uid = (): string => Math.random().toString(36).slice(2, 10);

@@ -18,7 +18,8 @@ To learn it, read Simon Wardley's own writing: his book
 
 - Add components, label them, and connect them.
 - Group components under a labelled, coloured background.
-- Put free-text notes anywhere on the map. A note belongs to the step it was added on.
+- Put free-text notes anywhere on the map, with a text colour and background of your choice.
+  A note belongs to the step it was added on.
 - Add evolution steps: in each step, move the components that evolve together. The
   previous position stays as a ghost with a red arrow to the new one.
 - Add a component inside a step and it appears from that step on, drawn in red. Delete one

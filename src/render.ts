@@ -298,12 +298,24 @@ export function buildMap(map: WMap, stepIdx: number, opts: RenderOpts = {}): SVG
 
   for (const note of notesAt(map, stepIdx)) {
     const px = toPx(note);
+    const lines = note.text.split('\n');
+    const selected = sel?.note === note.id;
+    if (note.bg || selected) {
+      const width = Math.max(...lines.map((line) => textWidth(line, FONT_SIZE, false)));
+      root.append(
+        svgEl('rect', {
+          x: px.x - 7, y: px.y - FONT_SIZE - 5, width: width + 14, height: lines.length * FONT_SIZE * 1.25 + 11,
+          rx: 3, fill: note.bg ?? '#fff', 'fill-opacity': note.bg ? 1 : 0,
+          stroke: selected ? ACCENT : 'none', 'stroke-dasharray': '4 3', 'data-note': note.id,
+        }),
+      );
+    }
     const text = label(px.x, px.y, '', {
       'data-note': note.id,
       'pointer-events': 'bounding-box',
-      fill: sel?.note === note.id ? ACCENT : '#333',
+      fill: note.color ?? '#333',
     });
-    note.text.split('\n').forEach((line, i) => {
+    lines.forEach((line, i) => {
       text.append(svgEl('tspan', { x: px.x, dy: i ? '1.25em' : 0 }, line || '\u00a0'));
     });
     root.append(text);
