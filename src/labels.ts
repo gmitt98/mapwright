@@ -16,7 +16,7 @@ export interface LabelItem {
   /** A position the user chose by dragging; never moved automatically. */
   fixed?: Pos;
 }
-interface Rect {
+export interface Rect {
   l: number;
   t: number;
   r: number;
@@ -82,9 +82,10 @@ export function placeLabels(
   dots: Pos[],
   bounds: Rect,
   size: number,
+  blocked: Rect[] = [],
 ): Map<string, LabelPlace> {
   const out = new Map<string, LabelPlace>();
-  const taken: Rect[] = [];
+  const taken: Rect[] = [...blocked];
   const widths = new Map(items.map((i) => [i.id, textWidth(i.text, size, i.isAnchor)]));
   for (const item of items.filter((i) => i.fixed)) {
     const place: LabelPlace = { x: item.fixed!.x, y: item.fixed!.y, anchor: 'start', w: widths.get(item.id)! };

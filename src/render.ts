@@ -1,7 +1,7 @@
 import {
   clamp01, convexHull, goneAt, isNewAt, notesAt, pointsAt, positionAt, type Point, type Pos, type WMap,
 } from './model';
-import { placeLabels, textWidth, type LabelItem, type LabelPlace } from './labels';
+import { placeLabels, textWidth, type LabelItem, type LabelPlace, type Rect } from './labels';
 import type { Selection } from './store';
 
 // All styling is done with SVG attributes (no CSS classes) so a map serialises
@@ -34,6 +34,7 @@ const R = 7;
 export const LABEL_DX = 11;
 export const LABEL_DY = -9;
 export const FONT_SIZE = 13;
+const GROUP_FONT = 12;
 const STAGES: Array<[number, string]> = [
   [0, 'Genesis'],
   [0.175, 'Custom Built'],
@@ -203,15 +204,23 @@ export function buildMap(map: WMap, stepIdx: number, opts: RenderOpts = {}): SVG
   const at = new Map<string, Pos>();
   for (const p of pointsAt(map, stepIdx)) at.set(p.id, toPx(positionAt(map, p, stepIdx)));
 
+  // Group names are drawn after the links (so they sit on top) and point labels avoid them.
+  const groupLabels: SVGTextElement[] = [];
+  const blocked: Rect[] = [];
   for (const group of map.groups) {
     const pts = group.pointIds.map((id) => at.get(id)).filter((p): p is Pos => !!p);
     if (pts.length === 0) continue;
     root.append(groupShape(pts, group.color, group.id, sel?.group === group.id));
     if (group.label) {
       const top = pts.reduce((a, b) => (b.y < a.y ? b : a));
-      root.append(
-        label(top.x, top.y - 36, group.label, {
-          'text-anchor': 'middle', 'font-weight': 'bold', 'font-size': 12, 'pointer-events': 'none',
+      const x = top.x + (group.labelAt?.x ?? 0);
+      const y = top.y - 36 + (group.labelAt?.y ?? 0);
+      const half = textWidth(group.label, GROUP_FONT, true) / 2 + 3;
+      blocked.push({ l: x - half, t: y - GROUP_FONT, r: x + half, b: y + 4 });
+      groupLabels.push(
+        label(x, y, group.label, {
+          'text-anchor': 'middle', 'font-weight': 'bold', 'font-size': GROUP_FONT,
+          fill: group.labelColor ?? INK, 'data-grouplabel': group.id,
         }),
       );
     }
@@ -255,8 +264,9 @@ export function buildMap(map: WMap, stepIdx: number, opts: RenderOpts = {}): SVG
     if (px) items.push({ id: p.id, at: px, text: p.label, isAnchor: p.kind === 'anchor', inertia: !!p.inertia, fixed: p.labelAt });
   }
   const places = placeLabels(
-    items, segments, dots, { l: M.l + 2, t: 6, r: size.w - 4, b: size.h - M.b - 2 }, FONT_SIZE,
+    items, segments, dots, { l: M.l + 2, t: 6, r: size.w - 4, b: size.h - M.b - 2 }, FONT_SIZE, blocked,
   );
+  root.append(...groupLabels);
   if (opts.sel) lastPlaces = places;
 
   for (const p of map.points) {

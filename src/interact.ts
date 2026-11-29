@@ -1,5 +1,5 @@
 import { editInline } from './inlineEdit';
-import { pointsAt, positionAt, stepIdAt, uid, visibleAt, type Note, type Point, type Pos, type WMap } from './model';
+import { pointsAt, positionAt, stepIdAt, uid, visibleAt, type Group, type Note, type Point, type Pos, type WMap } from './model';
 import { FONT_SIZE, fromPx, labelStart, svgEl, toPx } from './render';
 import { activeMap, checkpoint, emptySel, mutate, save, setUi, touch, ui } from './store';
 
@@ -7,6 +7,7 @@ type Drag =
   | { kind: 'points'; start: Pos; origin: Map<string, Pos>; moved: boolean }
   | { kind: 'note'; start: Pos; note: Note; origin: Pos; moved: boolean }
   | { kind: 'label'; start: Pos; point: Point; origin: Pos; moved: boolean }
+  | { kind: 'grouplabel'; start: Pos; group: Group; origin: Pos; moved: boolean }
   | { kind: 'link'; start: Pos; from: string; line: SVGLineElement }
   | { kind: 'marquee'; start: Pos; rect: SVGRectElement; keep: string[] };
 
@@ -181,6 +182,13 @@ export function attachInteractions(svg: SVGSVGElement): void {
       svg.setPointerCapture(e.pointerId);
       return;
     }
+    const labelled = map.groups.find((g) => g.id === dataId(target, 'grouplabel'));
+    if (labelled) {
+      setUi({ mode: 'select', sel: { ...emptySel(), group: labelled.id } });
+      drag = { kind: 'grouplabel', start: px, group: labelled, origin: labelled.labelAt ?? { x: 0, y: 0 }, moved: false };
+      svg.setPointerCapture(e.pointerId);
+      return;
+    }
     if (ui.mode === 'note') {
       addNote(svg, map, px);
       return;
@@ -231,6 +239,11 @@ export function attachInteractions(svg: SVGSVGElement): void {
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
     if (!drag.moved) checkpoint();
     drag.moved = true;
+    if (drag.kind === 'grouplabel') {
+      const { group, origin } = drag;
+      touch(() => (group.labelAt = { x: Math.round(origin.x + dx), y: Math.round(origin.y + dy) }));
+      return;
+    }
     if (drag.kind === 'label') {
       const { point, origin } = drag;
       touch(() => (point.labelAt = { x: Math.round(origin.x + dx), y: Math.round(origin.y + dy) }));

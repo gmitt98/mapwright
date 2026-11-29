@@ -265,6 +265,7 @@ header {
   cursor: text;
 }
 #svg-main [data-point],
+#svg-main [data-grouplabel],
 #svg-main [data-note] {
   cursor: grab;
 }

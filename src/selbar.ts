@@ -33,6 +33,23 @@ const btn = (text: string, onclick: () => void, className = ''): HTMLButtonEleme
   h('button', { textContent: text, className, onclick });
 const sep = (): HTMLElement => h('span', { className: 'sep' });
 
+// `show` is the colour drawn on the dot; `value` is what gets stored (absent = default).
+function colorDot(
+  show: string | undefined,
+  value: string | undefined,
+  current: string | undefined,
+  set: (c: string | undefined) => void,
+): HTMLButtonElement {
+  const el = h('button', {
+    className: `swatch${value === current ? ' on' : ''}${show ? '' : ' none'}`,
+    title: show ?? 'None',
+  });
+  if (show) el.style.background = show;
+  el.onclick = () => mutate(() => set(value));
+  return el;
+}
+const caption = (text: string): HTMLElement => h('span', { className: 'muted', textContent: text });
+
 function groupBar(group: Group): HTMLElement[] {
   const label = h('input', { id: 'label-input', type: 'text', value: group.label, size: 12 });
   label.oninput = () => mutate(() => (group.label = label.value), 'label');
@@ -40,42 +57,33 @@ function groupBar(group: Group): HTMLElement[] {
   label.onkeydown = (e) => {
     if (e.key === 'Enter' || e.key === 'Escape') label.blur();
   };
-  const swatches = GROUP_COLORS.map((c) => {
-    const swatch = h('button', { className: c === group.color ? 'swatch on' : 'swatch', title: c });
-    swatch.style.background = c;
-    swatch.onclick = () => mutate(() => (group.color = c));
-    return swatch;
-  });
-  return [label, ...swatches, sep(), btn('Ungroup', deleteSelection)];
+  const out: HTMLElement[] = [
+    label,
+    ...GROUP_COLORS.map((c) => colorDot(c, c, group.color, (v) => (group.color = v ?? group.color))),
+    sep(),
+    caption('Text'),
+    // The first text colour is the default black.
+    ...['#111111', ...NOTE_TEXT_COLORS.slice(1)].map((c, i) =>
+      colorDot(c, i === 0 ? undefined : c, group.labelColor, (v) => (v ? (group.labelColor = v) : delete group.labelColor)),
+    ),
+    sep(),
+  ];
+  if (group.labelAt) out.push(btn('Reset label', () => mutate(() => delete group.labelAt)));
+  out.push(btn('Ungroup', deleteSelection));
+  return out;
 }
 
 function noteBar(svg: SVGSVGElement, map: WMap, note: Note): HTMLElement[] {
-  // `show` is the colour drawn on the swatch; `value` is what gets stored (absent = default).
-  const swatch = (
-    show: string | undefined,
-    value: string | undefined,
-    current: string | undefined,
-    set: (c: string | undefined) => void,
-  ) => {
-    const el = h('button', {
-      className: `swatch${value === current ? ' on' : ''}${show ? '' : ' none'}`,
-      title: show ?? 'None',
-    });
-    if (show) el.style.background = show;
-    el.onclick = () => mutate(() => set(value));
-    return el;
-  };
-  const caption = (text: string) => h('span', { className: 'muted', textContent: text });
   return [
     btn('Edit', () => editNote(svg, map, note)),
     sep(),
     caption('Text'),
     ...NOTE_TEXT_COLORS.map((c, i) =>
-      swatch(c, i === 0 ? undefined : c, note.color, (v) => (v ? (note.color = v) : delete note.color)),
+      colorDot(c, i === 0 ? undefined : c, note.color, (v) => (v ? (note.color = v) : delete note.color)),
     ),
     sep(),
     caption('Fill'),
-    ...[undefined, ...NOTE_BG_COLORS].map((c) => swatch(c, c, note.bg, (v) => (v ? (note.bg = v) : delete note.bg))),
+    ...[undefined, ...NOTE_BG_COLORS].map((c) => colorDot(c, c, note.bg, (v) => (v ? (note.bg = v) : delete note.bg))),
     sep(),
     btn('Delete', deleteSelection, 'danger'),
   ];
@@ -163,7 +171,7 @@ export function renderSelbar(el: HTMLElement, svg: SVGSVGElement, canvas: HTMLEl
   const flags = points.map(
     (p) => `${p.kind ?? ''}${p.inertia ? 'i' : ''}${p.labelAt ? 'l' : ''}${p.goneStepId ?? ''}${moves[p.id] ? 'm' : ''}`,
   );
-  const key = [map.id, revision, step, sel.points.join(','), sel.link, sel.group, sel.note, group?.color, note?.color, note?.bg, flags.join(',')].join('|');
+  const key = [map.id, revision, step, sel.points.join(','), sel.link, sel.group, sel.note, group?.color, group?.labelColor, !!group?.labelAt, note?.color, note?.bg, flags.join(',')].join('|');
   if (key !== lastKey) {
     lastKey = key;
     if (group) el.replaceChildren(...groupBar(group));

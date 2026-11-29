@@ -9,7 +9,7 @@ const SECTIONS: Array<[string, Array<[string, string]>]> = [
       ['Move', 'Drag'],
       ['Link', 'Select a point, then drag its blue + onto another point. Drop on empty space for a new linked point'],
       ['Select several', 'Shift-click, or drag a box on empty space'],
-      ['Group', 'Select points, then Group. Click the group to set its label and colour'],
+      ['Group', 'Select points, then Group. Click the group to set its name, fill and text colour. Drag the name to move it'],
       ['Add a note', 'Note (N), click the map, type. Shift+Enter for a new line'],
       ['Colour a note', 'Select it, then pick a text colour and a fill'],
       ['Labels', 'They place themselves clear of lines. Drag one to pin it; Reset label unpins it'],

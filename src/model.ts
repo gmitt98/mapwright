@@ -24,6 +24,10 @@ export interface Group {
   label: string;
   color: string;
   pointIds: string[];
+  /** How far the user dragged the label from its default spot above the group. */
+  labelAt?: Pos;
+  /** Label text colour. Absent = black. */
+  labelColor?: string;
 }
 /** One evolution step: the set of points moved together, with their new positions. */
 export interface Step {
