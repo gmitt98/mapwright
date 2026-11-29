@@ -11,7 +11,8 @@ created the technique.
 
 To learn it, read Simon Wardley's own writing: his book
 [Wardley Maps](https://medium.com/wardleymaps), free on Medium, and his blog
-[Bits or pieces?](https://blog.gardeviance.org/).
+[Bits or pieces?](https://blog.gardeviance.org/). He also posts on
+[LinkedIn](https://www.linkedin.com/in/simonwardley/).
 
 ## What you can do
 

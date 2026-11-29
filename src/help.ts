@@ -38,6 +38,7 @@ const SECTIONS: Array<[string, Array<[string, string]>]> = [
 const READING: Array<[string, string, string]> = [
   ['The book', 'Wardley Maps, free on Medium', 'https://medium.com/wardleymaps'],
   ['His blog', 'Bits or pieces?', 'https://blog.gardeviance.org/'],
+  ['LinkedIn', 'Simon Wardley', 'https://www.linkedin.com/in/simonwardley/'],
 ];
 
 const ABOUT =
