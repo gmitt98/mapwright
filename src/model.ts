@@ -172,6 +172,16 @@ export function adoptMaps(list: unknown[]): WMap[] {
     m.notes = Array.isArray(notes)
       ? notes.filter((n): n is Note => isObj(n) && isPos(n) && typeof n.text === 'string' && typeof n.id === 'string')
       : [];
+    // Earlier versions recorded a move when a component was dragged in the step that
+    // introduced it. Fold that into its starting position.
+    for (const p of m.points) {
+      const born = m.steps.find((s) => s.id === p.bornStepId);
+      const move = born?.moves[p.id];
+      if (born && move) {
+        Object.assign(p, move);
+        delete born.moves[p.id];
+      }
+    }
   }
   return maps;
 }

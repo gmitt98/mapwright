@@ -5,7 +5,7 @@ import {
   GROUP_COLORS, goneAt, positionAt, removePointAt, stepLabel, uid, visibleAt, type Group, type Point, type Pos, type WMap,
 } from './model';
 import { toast } from './popups';
-import { toPx } from './render';
+import { labelOffset, toPx } from './render';
 import { activeMap, emptySel, endUndoGroup, mutate, revision, ui } from './store';
 
 let lastKey = '';
@@ -99,7 +99,11 @@ function anchorOf(map: WMap, points: Point[], group: Group | undefined): Pos | n
   if (group) {
     return top(map.points.filter((p) => group.pointIds.includes(p.id) && visibleAt(map, p, step)).map(at), 52);
   }
-  if (points.length) return top(points.map(at), 34);
+  if (points.length) {
+    // Clear the label too when it sits above its point.
+    const tops = points.map((p) => ({ x: at(p).x, y: at(p).y + Math.min(-12, labelOffset(p).y - 12) }));
+    return top(tops, 12);
+  }
   const link = map.links.find((l) => l.id === sel.link);
   if (link) {
     const ends = map.points.filter((p) => p.id === link.from || p.id === link.to).map(at);

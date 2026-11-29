@@ -68,12 +68,12 @@ function addNote(svg: SVGSVGElement, map: WMap, px: Pos): void {
 /** In the original map this edits the point itself; in a step it records an evolution move. */
 function setPosition(map: WMap, id: string, pos: Pos): void {
   const step = map.steps[ui.step - 1];
-  if (step) {
-    step.moves[id] = pos;
-    return;
-  }
   const point = map.points.find((p) => p.id === id);
-  if (point) Object.assign(point, pos);
+  if (!point) return;
+  // A component that first appears in this step has nowhere to evolve from yet:
+  // dragging it just places it.
+  if (step && point.bornStepId !== step.id) step.moves[id] = pos;
+  else Object.assign(point, pos);
 }
 
 function addPoint(svg: SVGSVGElement, map: WMap, px: Pos, linkFrom?: string): void {
