@@ -1,59 +1,56 @@
-import { download, h } from './dom';
-import { openHelp } from './help';
-import { openOwmExport, openOwmImport } from './owmDialog';
-import { createMap, deleteMap, exportJson, importJson, selectMap, state } from './store';
+import { h } from './dom';
+import { openMenu, toast } from './popups';
+import { createMap, deleteMap, duplicateMap, selectMap, state } from './store';
 
-function importFile(file: File): void {
-  void file.text().then((text) => {
-    let count = 0;
-    try {
-      count = importJson(text);
-    } catch {
-      count = 0;
-    }
-    if (count === 0) alert('No maps found in that file.');
-  });
+const stepCount = (n: number): string => (n === 0 ? 'no steps' : `${n} step${n === 1 ? '' : 's'}`);
+
+function focusName(): void {
+  const input = document.getElementById('map-name');
+  if (input instanceof HTMLInputElement) {
+    input.focus();
+    input.select();
+  }
 }
 
 export function renderSidebar(el: HTMLElement): void {
-  const picker = h('input', { type: 'file', accept: 'application/json,.json', hidden: true });
-  picker.onchange = () => {
-    const file = picker.files?.[0];
-    if (file) importFile(file);
-  };
-  const items = state.maps.map((map) =>
-    h(
+  const items = state.maps.map((map) => {
+    const more = h('button', { className: 'more', textContent: '⋯', title: 'Map actions', ariaLabel: 'Map actions' });
+    more.onclick = () =>
+      openMenu(more, [
+        {
+          label: 'Rename',
+          onClick: () => {
+            selectMap(map.id);
+            focusName();
+          },
+        },
+        { label: 'Duplicate', onClick: () => duplicateMap(map.id) },
+        {
+          label: 'Delete',
+          danger: true,
+          onClick: () => {
+            deleteMap(map.id);
+            toast(`${map.name || 'Untitled map'} deleted`);
+          },
+        },
+      ]);
+    return h(
       'li',
       { className: map.id === state.activeId ? 'active' : '' },
-      h('button', {
-        className: 'map',
-        textContent: map.name || 'Untitled map',
-        onclick: () => selectMap(map.id),
-      }),
-      h('button', {
-        className: 'close',
-        textContent: '×',
-        title: 'Delete map',
-        onclick: () => {
-          if (confirm(`Delete "${map.name}"? This cannot be undone.`)) deleteMap(map.id);
-        },
-      }),
-    ),
-  );
+      h(
+        'button',
+        { className: 'map', onclick: () => selectMap(map.id) },
+        h('span', { textContent: map.name || 'Untitled map' }),
+        h('small', { textContent: stepCount(map.steps.length) }),
+      ),
+      more,
+    );
+  });
   el.replaceChildren(
     h('h1', { textContent: 'Mapwright' }),
     h('ul', {}, ...items),
     h('button', { textContent: '+ New map', onclick: createMap }),
     h('span', { className: 'gap' }),
-    h('button', { textContent: 'Help', onclick: openHelp }),
-    h('button', { textContent: 'Export OWM', onclick: openOwmExport }),
-    h('button', { textContent: 'Import OWM', onclick: openOwmImport }),
-    h('button', {
-      textContent: 'Export JSON',
-      onclick: () => download(new Blob([exportJson()], { type: 'application/json' }), 'mapwright-maps.json'),
-    }),
-    h('button', { textContent: 'Import JSON', onclick: () => picker.click() }),
-    picker,
     h(
       'p',
       { className: 'credit' },

@@ -158,6 +158,17 @@ export function createMap(): void {
   selectMap(map.id);
 }
 
+export function duplicateMap(id: string): void {
+  const source = state.maps.find((m) => m.id === id);
+  if (!source) return;
+  checkpoint();
+  const copy = JSON.parse(JSON.stringify(source)) as WMap;
+  copy.id = uid();
+  copy.name = `${source.name} copy`;
+  state.maps.splice(state.maps.indexOf(source) + 1, 0, copy);
+  selectMap(copy.id);
+}
+
 export function deleteMap(id: string): void {
   checkpoint();
   state.maps = state.maps.filter((m) => m.id !== id);

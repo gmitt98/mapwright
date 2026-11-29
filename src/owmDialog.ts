@@ -1,7 +1,7 @@
 import { download, fileSafe, h, list, openDialog } from './dom';
 import { stepLabel } from './model';
 import { applyOwm, owmToNewMap, parseOwm, toOwm, type OwmResult } from './owm';
-import { activeMap, addMap, mutate, setUi, ui } from './store';
+import { activeMap, addMap, importJson, mutate, setUi, ui } from './store';
 
 export function openOwmExport(): void {
   const map = activeMap();
@@ -46,12 +46,12 @@ export function openOwmExport(): void {
   openDialog('Export OWM', ...steps, text, warnings, h('div', { className: 'row' }, copy, save));
 }
 
-export function openOwmImport(): void {
+export function openImport(): void {
   const stepTarget = h('span');
   const refreshTarget = () => (stepTarget.textContent = ` Next step of "${activeMap()?.name ?? ''}"`);
   refreshTarget();
   const text = h('textarea', { spellcheck: false, placeholder: 'title My map\ncomponent Customer [0.95, 0.60]\ncomponent Tea [0.80, 0.45]\nCustomer->Tea\nevolve Tea 0.70' });
-  const picker = h('input', { type: 'file', accept: '.owm,.wardleymap,.txt,text/plain', hidden: true });
+  const picker = h('input', { type: 'file', accept: '.owm,.wardleymap,.txt,.json,text/plain,application/json', hidden: true });
   picker.onchange = () => void picker.files?.[0]?.text().then((content) => (text.value = content));
   const radio = (value: string, checked: boolean) => h('input', { type: 'radio', name: 'owm-target', value, checked });
   const asNew = radio('new', true);
@@ -65,6 +65,20 @@ export function openOwmImport(): void {
   };
   const run = h('button', { textContent: 'Import', className: 'active' });
   run.onclick = () => {
+    // A JSON backup made with Export > Backup restores whole maps.
+    if (/^\s*[[{]/.test(text.value)) {
+      let count = 0;
+      try {
+        count = importJson(text.value);
+      } catch {
+        count = 0;
+      }
+      const message = count ? `${count} map(s) restored from backup.` : 'That JSON is not a Mapwright backup.';
+      result.replaceChildren(h('p', { className: 'muted', textContent: message }));
+      if (count) text.value = '';
+      refreshTarget();
+      return;
+    }
     const parsed = parseOwm(text.value);
     if (parsed.components.length === 0) {
       result.replaceChildren(h('p', { className: 'muted', textContent: 'No components found.' }));
@@ -85,7 +99,8 @@ export function openOwmImport(): void {
     refreshTarget();
   };
   openDialog(
-    'Import OWM',
+    'Import',
+    h('p', { className: 'muted', textContent: 'OnlineWardleyMaps text, or a Mapwright JSON backup.' }),
     text,
     h('div', { className: 'row' }, h('label', {}, asNew, ' New map'), h('label', {}, asStep, stepTarget)),
     h('div', { className: 'row' }, run, h('button', { textContent: 'Choose file', onclick: () => picker.click() }), picker),

@@ -31,28 +31,31 @@ To learn it, read Simon Wardley's own writing: his book
 - Export and import all maps as JSON.
 
 Maps are stored in your browser's local storage. They stay until you clear site data,
-and they do not sync between browsers or devices. Use Export JSON for a backup.
+and they do not sync between browsers or devices. Use Export, then Backup, to keep a copy.
 
 ## Controls
 
 | Action | How |
 | --- | --- |
-| Add a point | Double-click the canvas, or **Add point** then click |
-| Rename a point | Double-click its name on the map |
-| Rename a group | Select it and edit **Label** |
-| Rename a step | Double-click its tab |
-| Add a note | **Add note**, click the map, type. Shift+Enter adds a line. Double-click to edit |
+| Add a point | Double-click the map, or **Component** (C) then click |
+| Rename a point | Double-click its name |
 | Move | Drag. Inside a step, a drag records an evolution move |
-| Connect | **Connect**, click the first point, then the second |
-| Select several | Shift-click, or drag a box on empty canvas |
-| Group | Select points, then **Group** |
-| Delete | Select, then Delete or Backspace |
+| Link | Select a point and drag its blue **+** onto another point. Drop it on empty space to create a linked point. Or use **Link** (L) and click two points |
+| Select several | Shift-click, or drag a box on empty space |
+| Change a selection | Use the toolbar that appears on it: Rename, Anchor, Inertia, Group, Delete |
+| Group | Select points, then **Group**. Click the group to set its label and colour |
+| Add a note | **Note** (N), click the map, type. Shift+Enter adds a line. Double-click to edit |
+| Rename a step | Double-click it in the step bar |
+| Delete | Select, then Delete or Backspace. An **Undo** button appears |
+| Undo, redo | Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z |
+| Maps | The list on the left. The dots on a row rename, duplicate or delete |
+| Import, export | **Import** takes OWM text or a JSON backup. **Export** saves an image, OWM text or a JSON backup |
 
 ## OnlineWardleyMaps (OWM) text
 
 Mapwright reads and writes the text format used by https://onlinewardleymaps.com and its
 VS Code extension. This is also the easiest way to have an AI assistant draw a map: ask it
-for OWM text and paste the result into **Import OWM**.
+for OWM text and paste the result into **Import**.
 
 ```
 title Tea Shop

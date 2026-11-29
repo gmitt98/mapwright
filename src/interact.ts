@@ -7,6 +7,7 @@ type Drag =
   | { kind: 'points'; start: Pos; origin: Map<string, Pos>; moved: boolean }
   | { kind: 'note'; start: Pos; note: Note; origin: Pos; moved: boolean }
   | { kind: 'label'; start: Pos; point: Point; origin: Pos; moved: boolean }
+  | { kind: 'link'; start: Pos; from: string; line: SVGLineElement }
   | { kind: 'marquee'; start: Pos; rect: SVGRectElement; keep: string[] };
 
 function svgPoint(svg: SVGSVGElement, e: MouseEvent): Pos {
@@ -34,7 +35,7 @@ function editAt(
   editInline({ left: at.x - 4, top: at.y - fontPx - 3, fontPx, value, multiline, onCommit });
 }
 
-function editPointLabel(svg: SVGSVGElement, map: WMap, point: Point): void {
+export function editPointLabel(svg: SVGSVGElement, map: WMap, point: Point): void {
   const px = toPx(positionAt(map, point, ui.step));
   const off = labelOffset(point);
   editAt(svg, { x: px.x + off.x, y: px.y + off.y }, point.label, false, (value) =>
@@ -42,7 +43,7 @@ function editPointLabel(svg: SVGSVGElement, map: WMap, point: Point): void {
   );
 }
 
-function editNote(svg: SVGSVGElement, map: WMap, note: Note): void {
+export function editNote(svg: SVGSVGElement, map: WMap, note: Note): void {
   editAt(svg, toPx(note), note.text, true, (value) =>
     mutate(() => {
       if (value) note.text = value;
@@ -75,13 +76,14 @@ function setPosition(map: WMap, id: string, pos: Pos): void {
   if (point) Object.assign(point, pos);
 }
 
-function addPoint(svg: SVGSVGElement, map: WMap, px: Pos): void {
+function addPoint(svg: SVGSVGElement, map: WMap, px: Pos, linkFrom?: string): void {
   const point: Point = { id: uid(), label: 'New component', ...fromPx(px) };
   // Added inside a step: the component first appears in that step.
   const bornStepId = stepIdAt(map, ui.step);
   if (bornStepId) point.bornStepId = bornStepId;
   mutate(() => {
     map.points.push(point);
+    if (linkFrom) map.links.push({ id: uid(), from: linkFrom, to: point.id });
     ui.sel = { ...emptySel(), points: [point.id] };
     ui.mode = 'select';
   });
@@ -122,6 +124,20 @@ export function attachInteractions(svg: SVGSVGElement): void {
       e.timeStamp - lastDown.time < 400 && Math.hypot(e.clientX - lastDown.x, e.clientY - lastDown.y) < 6;
     lastDown = { time: isDouble ? 0 : e.timeStamp, x: e.clientX, y: e.clientY };
 
+    const handleId = dataId(target, 'handle');
+    if (handleId) {
+      const from = present(handleId);
+      if (!from) return;
+      const at = toPx(positionAt(map, from, ui.step));
+      const line = svgEl('line', {
+        x1: at.x, y1: at.y, x2: px.x, y2: px.y,
+        stroke: '#1a73e8', 'stroke-width': 2, 'stroke-dasharray': '5 4', 'pointer-events': 'none',
+      });
+      svg.append(line);
+      drag = { kind: 'link', start: px, from: handleId, line };
+      svg.setPointerCapture(e.pointerId);
+      return;
+    }
     if (ui.mode === 'connect') {
       if (present(pointId)) connect(map, pointId as string);
       else setUi({ connectFrom: null });
@@ -200,6 +216,11 @@ export function attachInteractions(svg: SVGSVGElement): void {
     const px = svgPoint(svg, e);
     const dx = px.x - drag.start.x;
     const dy = px.y - drag.start.y;
+    if (drag.kind === 'link') {
+      drag.line.setAttribute('x2', String(px.x));
+      drag.line.setAttribute('y2', String(px.y));
+      return;
+    }
     if (drag.kind === 'marquee') {
       drag.rect.setAttribute('x', String(Math.min(px.x, drag.start.x)));
       drag.rect.setAttribute('y', String(Math.min(px.y, drag.start.y)));
@@ -236,11 +257,25 @@ export function attachInteractions(svg: SVGSVGElement): void {
     drag = null;
     if (svg.hasPointerCapture(e.pointerId)) svg.releasePointerCapture(e.pointerId);
     if (!done || !map) return;
+    const px = svgPoint(svg, e);
+    if (done.kind === 'link') {
+      // Dropped on a point: link to it. Dropped on empty space: create a linked component.
+      done.line.remove();
+      const under = document.elementFromPoint(e.clientX, e.clientY);
+      const targetId = under ? dataId(under, 'point') ?? dataId(under, 'label') : null;
+      const target = map.points.find((p) => p.id === targetId && visibleAt(map, p, ui.step));
+      if (target && target.id !== done.from) {
+        ui.connectFrom = done.from;
+        connect(map, target.id);
+      } else if (!target && Math.hypot(px.x - done.start.x, px.y - done.start.y) > 24) {
+        addPoint(svg, map, px, done.from);
+      }
+      return;
+    }
     if (done.kind !== 'marquee') {
       if (done.moved) save();
       return;
     }
-    const px = svgPoint(svg, e);
     const [x0, x1] = [Math.min(px.x, done.start.x), Math.max(px.x, done.start.x)];
     const [y0, y1] = [Math.min(px.y, done.start.y), Math.max(px.y, done.start.y)];
     const hit = pointsAt(map, ui.step)

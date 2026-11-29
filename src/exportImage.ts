@@ -1,6 +1,8 @@
 import { download, fileSafe } from './dom';
 import { stepLabel, type WMap } from './model';
-import { buildMap, H, svgEl, W } from './render';
+import { atExportSize, buildMap, EXPORT_SIZE, svgEl } from './render';
+
+const { w: W, h: H } = EXPORT_SIZE;
 
 const MAX_COLUMNS = 3;
 const MAX_PIXELS = 16_000_000; // Safari's canvas area limit
@@ -19,7 +21,7 @@ export function buildSheet(map: WMap): SVGSVGElement {
   svg.append(svgEl('rect', { width: cols * W, height: rows * H, fill: '#fff' }));
   for (let i = 0; i < count; i++) {
     const title = count > 1 ? `${map.name} · ${stepLabel(map, i)}` : map.name;
-    const panel = buildMap(map, i, { title });
+    const panel = atExportSize(() => buildMap(map, i, { title }));
     panel.setAttribute('transform', `translate(${(i % cols) * W} ${Math.floor(i / cols) * H})`);
     svg.append(panel);
   }

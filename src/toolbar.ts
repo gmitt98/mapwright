@@ -1,17 +1,64 @@
-import { h } from './dom';
+import { download, h } from './dom';
 import { saveImage } from './exportImage';
+import { openHelp } from './help';
 import { editInline } from './inlineEdit';
-import { removeStep, renameStep, stepLabel, uid, type WMap } from './model';
-import { activeMap, canRedo, canUndo, emptySel, mutate, redo, setUi, ui, undo, type Mode } from './store';
+import { goneAt, isNewAt, removeStep, renameStep, stepLabel, uid, visibleAt, type WMap } from './model';
+import { openImport, openOwmExport } from './owmDialog';
+import { openMenu, toast } from './popups';
+import {
+  activeMap, canRedo, canUndo, emptySel, exportJson, mutate, redo, setUi, ui, undo, type Mode,
+} from './store';
 
-const MODES: Array<[Mode, string]> = [
-  ['select', 'Select'],
-  ['add', 'Add point'],
-  ['connect', 'Connect'],
-  ['note', 'Add note'],
+export const TOOLS: Array<[Mode, string, string]> = [
+  ['select', 'Select', 'V'],
+  ['add', 'Component', 'C'],
+  ['connect', 'Link', 'L'],
+  ['note', 'Note', 'N'],
 ];
 
-// Tabs are rebuilt on every click, so double-clicks are detected by hand.
+/** Right side of the top bar: undo, redo, import, export, help. */
+export function renderActions(el: HTMLElement): void {
+  const map = activeMap();
+  if (!map) return;
+  const exportBtn = h('button', { className: 'caret', textContent: 'Export' });
+  exportBtn.onclick = () =>
+    openMenu(
+      exportBtn,
+      [
+        { label: 'Image', hint: 'PNG, every step', onClick: () => void saveImage(map) },
+        { label: 'OWM text', hint: 'onlinewardleymaps', onClick: openOwmExport },
+        {
+          label: 'Backup',
+          hint: 'all maps, JSON',
+          onClick: () => download(new Blob([exportJson()], { type: 'application/json' }), 'mapwright-maps.json'),
+        },
+      ],
+      'right',
+    );
+  el.replaceChildren(
+    h('button', { className: 'icon', textContent: '↶', title: 'Undo', ariaLabel: 'Undo', disabled: !canUndo(), onclick: undo }),
+    h('button', { className: 'icon', textContent: '↷', title: 'Redo', ariaLabel: 'Redo', disabled: !canRedo(), onclick: redo }),
+    h('button', { textContent: 'Import', onclick: openImport }),
+    exportBtn,
+    h('button', { className: 'icon', textContent: '?', title: 'Help', ariaLabel: 'Help', onclick: openHelp }),
+  );
+}
+
+/** Tool bar under the map. */
+export function renderTools(el: HTMLElement): void {
+  el.replaceChildren(
+    ...TOOLS.map(([mode, text, key]) =>
+      h(
+        'button',
+        { className: ui.mode === mode ? 'active' : '', onclick: () => setUi({ mode, connectFrom: null }) },
+        text,
+        h('kbd', { textContent: key }),
+      ),
+    ),
+  );
+}
+
+// Step pills are rebuilt on every click, so double-clicks are detected by hand.
 let lastTab = { idx: -1, time: 0 };
 
 function editStepName(el: HTMLElement, map: WMap, idx: number): void {
@@ -26,32 +73,27 @@ function editStepName(el: HTMLElement, map: WMap, idx: number): void {
   });
 }
 
-export function renderToolbar(el: HTMLElement): void {
-  const map = activeMap();
-  if (!map) return;
-  el.replaceChildren(
-    ...MODES.map(([mode, text]) =>
-      h('button', {
-        textContent: text,
-        className: ui.mode === mode ? 'active' : '',
-        onclick: () => setUi({ mode, connectFrom: null }),
-      }),
-    ),
-    h('span', { className: 'gap' }),
-    h('button', { textContent: 'Undo', disabled: !canUndo(), onclick: undo }),
-    h('button', { textContent: 'Redo', disabled: !canRedo(), onclick: redo }),
-    h('button', { textContent: 'Save image', onclick: () => void saveImage(map) }),
-  );
+/** What the current step changes, for the hint at the right of the step strip. */
+function stepSummary(map: WMap): string {
+  const step = map.steps[ui.step - 1];
+  if (!step) return '';
+  const moved = map.points.filter((p) => step.moves[p.id] && visibleAt(map, p, ui.step)).length;
+  const added = map.points.filter((p) => isNewAt(map, p, ui.step)).length;
+  const removed = map.points.filter((p) => goneAt(map, p) === ui.step).length;
+  return [moved && `${moved} moved`, added && `${added} new`, removed && `${removed} removed`]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export function renderSteps(el: HTMLElement): void {
   const map = activeMap();
   if (!map) return;
-  const tabs = Array.from({ length: map.steps.length + 1 }, (_, i) => {
-    const tab = h('button', {
+  const pills: HTMLElement[] = [];
+  for (let i = 0; i <= map.steps.length; i++) {
+    const pill = h('button', {
       textContent: stepLabel(map, i),
       title: 'Double-click to rename',
-      className: ui.step === i ? 'tab active' : 'tab',
+      className: ui.step === i ? 'pill on' : 'pill',
       onclick: () => {
         const now = performance.now();
         const isDouble = lastTab.idx === i && now - lastTab.time < 400;
@@ -60,38 +102,39 @@ export function renderSteps(el: HTMLElement): void {
         if (isDouble) editStepName(el, map, i);
       },
     });
-    tab.dataset.step = String(i);
+    pill.dataset.step = String(i);
     if (i > 0 && ui.step === i) {
-      tab.append(
+      pill.append(
         h('span', {
           className: 'close',
           textContent: '×',
           title: 'Delete step',
           onclick: (e) => {
             e.stopPropagation();
-            if (!confirm(`Delete ${stepLabel(map, i)}?`)) return;
+            const name = stepLabel(map, i);
             mutate(() => {
               removeStep(map, i);
               ui.step = i - 1;
               ui.sel = emptySel();
             });
+            toast(`${name} deleted`);
           },
         }),
       );
     }
-    return tab;
-  });
-  const compare = h('input', {
-    type: 'checkbox',
-    checked: ui.compare,
-    disabled: ui.step === 0,
-    onchange: () => setUi({ compare: !ui.compare }),
-  });
+    pills.push(pill, h('span', { className: 'arrow', textContent: '→' }));
+  }
+  const summary = stepSummary(map);
+  const hint = h('span', { className: 'hint' });
+  if (ui.step > 0) {
+    hint.append('Drag what changes in this step');
+    if (summary) hint.append(' · ', h('b', { textContent: summary }));
+  }
   el.replaceChildren(
-    ...tabs,
+    ...pills,
     h('button', {
       textContent: '+ Evolve',
-      className: 'tab add',
+      className: 'pill add',
       onclick: () =>
         mutate(() => {
           map.steps.push({ id: uid(), moves: {} });
@@ -101,6 +144,13 @@ export function renderSteps(el: HTMLElement): void {
         }),
     }),
     h('span', { className: 'gap' }),
-    h('label', { className: ui.step === 0 ? 'check disabled' : 'check' }, compare, 'Compare with original'),
+    hint,
+    h('button', {
+      textContent: 'Compare',
+      title: 'Show the original beside this step',
+      className: ui.compare && ui.step > 0 ? 'active' : '',
+      disabled: ui.step === 0,
+      onclick: () => setUi({ compare: !ui.compare }),
+    }),
   );
 }

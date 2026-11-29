@@ -11,15 +11,23 @@
       <main>
         <header>
           <input id="map-name" type="text" aria-label="Map name" spellcheck="false" />
-          <div id="toolbar"></div>
+          <span class="saved">Saved in this browser</span>
+          <div id="actions"></div>
         </header>
         <nav id="steps"></nav>
         <div id="canvas">
-          <svg id="svg-compare" xmlns="http://www.w3.org/2000/svg"></svg>
-          <svg id="svg-main" xmlns="http://www.w3.org/2000/svg"></svg>
+          <div id="stage">
+            <svg id="svg-compare" xmlns="http://www.w3.org/2000/svg"></svg>
+            <svg id="svg-main" xmlns="http://www.w3.org/2000/svg"></svg>
+          </div>
+          <div id="empty" hidden></div>
+          <div id="selbar" class="float" hidden></div>
+          <div id="toolstrip">
+            <div id="toast" hidden></div>
+            <div id="tools" class="float"></div>
+          </div>
         </div>
       </main>
-      <aside id="inspector"></aside>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -5,8 +5,25 @@ import type { Selection } from './store';
 
 // All styling is done with SVG attributes (no CSS classes) so a map serialises
 // to a standalone image unchanged.
-export const W = 1000;
-export const H = 700;
+// On screen the map is drawn at the size of its container, one unit per pixel, so text
+// keeps a fixed readable size. Exports always use EXPORT_SIZE.
+export const EXPORT_SIZE = { w: 1000, h: 700 };
+const size = { ...EXPORT_SIZE };
+export function setSize(w: number, h: number): void {
+  size.w = Math.max(520, Math.round(w));
+  size.h = Math.max(360, Math.round(h));
+}
+export const getSize = (): { w: number; h: number } => ({ ...size });
+/** Runs a drawing function at the fixed export size, then restores the screen size. */
+export function atExportSize<T>(fn: () => T): T {
+  const screen = { ...size };
+  Object.assign(size, EXPORT_SIZE);
+  try {
+    return fn();
+  } finally {
+    Object.assign(size, screen);
+  }
+}
 const M = { l: 70, t: 44, r: 30, b: 70 };
 const FONT = 'Helvetica, Arial, sans-serif';
 const INK = '#111';
@@ -27,6 +44,8 @@ export interface RenderOpts {
   title?: string;
   sel?: Selection;
   connectFrom?: string | null;
+  /** Point that gets the blue drag-to-link handle. */
+  handleFor?: string;
 }
 
 type Attrs = Record<string, string | number>;
@@ -43,12 +62,12 @@ export function svgEl<K extends keyof SVGElementTagNameMap>(
 }
 
 export function toPx(pos: Pos): Pos {
-  return { x: M.l + pos.x * (W - M.l - M.r), y: M.t + pos.y * (H - M.t - M.b) };
+  return { x: M.l + pos.x * (size.w - M.l - M.r), y: M.t + pos.y * (size.h - M.t - M.b) };
 }
 export function fromPx(px: Pos): Pos {
   return {
-    x: clamp01((px.x - M.l) / (W - M.l - M.r)),
-    y: clamp01((px.y - M.t) / (H - M.t - M.b)),
+    x: clamp01((px.x - M.l) / (size.w - M.l - M.r)),
+    y: clamp01((px.y - M.t) / (size.h - M.t - M.b)),
   };
 }
 
@@ -58,10 +77,10 @@ const label = (x: number, y: number, text: string, extra: Attrs = {}) =>
 function axes(title?: string): SVGGElement {
   const g = svgEl('g');
   const left = M.l;
-  const right = W - M.r;
+  const right = size.w - M.r;
   const top = M.t;
-  const bottom = H - M.b;
-  g.append(svgEl('rect', { x: 0, y: 0, width: W, height: H, fill: '#fff', 'data-bg': '1' }));
+  const bottom = size.h - M.b;
+  g.append(svgEl('rect', { x: 0, y: 0, width: size.w, height: size.h, fill: '#fff', 'data-bg': '1' }));
   if (title) g.append(label(left, 26, title, { 'font-size': 16, 'font-weight': 'bold' }));
   for (const [x, name] of STAGES) {
     const px = toPx({ x, y: 0 }).x;
@@ -165,7 +184,7 @@ function removedGhost(p: Point, px: Pos): SVGGElement {
   return g;
 }
 
-/** Draws one map at one step into a W x H group. */
+/** Draws one map at one step into a group of the current size. */
 export function buildMap(map: WMap, stepIdx: number, opts: RenderOpts = {}): SVGGElement {
   const root = axes(opts.title);
   const sel = opts.sel;
@@ -224,6 +243,16 @@ export function buildMap(map: WMap, stepIdx: number, opts: RenderOpts = {}): SVG
         'stroke-width': selected ? 3 : 1.5, 'data-point': p.id,
       }),
     );
+    if (opts.handleFor === p.id) {
+      const hx = px.x + 22;
+      const hy = px.y + 25;
+      root.append(svgEl('circle', { cx: hx, cy: hy, r: 9, fill: ACCENT, 'data-handle': p.id }));
+      root.append(
+        svgEl('path', {
+          d: `M${hx - 5} ${hy} h10 M${hx} ${hy - 5} v10`, stroke: '#fff', 'stroke-width': 2, 'pointer-events': 'none',
+        }),
+      );
+    }
     if (p.inertia) root.append(svgEl('rect', { x: px.x + R + 9, y: px.y - 11, width: 5, height: 22, fill: ink }));
     const off = labelOffset(p);
     root.append(
